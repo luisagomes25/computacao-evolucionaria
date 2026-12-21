@@ -12,6 +12,38 @@
 
 ---
 
+## ⚡ Comparação rápida: SEM vs. COM Computação Evolucionária
+
+Dois scripts **100% independentes** (autocontidos, não dependem de `src/` nem de `experimento_ce_cancer_mama.py`) deixam explícito **onde estão** e **onde NÃO estão** os algoritmos evolucionários. Ambos usam a mesma base WBCD, a mesma divisão 80/20 estratificada (`random_state=42`) e os mesmos 7 classificadores base.
+
+| Script | Algoritmos evolucionários? | O que faz |
+|---|---|---|
+| [`codigo_sem_evolucionario.py`](codigo_sem_evolucionario.py) | ❌ **Nenhum** | Pipeline clássico de Laghmati et al. (2024): filtro \|r\| > 0,70 → PCA 95% → 7 classificadores → Voto Majoritário (peso 1/7) e Stacking S-LR, ambos com limiar fixo θ = 0,50 |
+| [`codigo_com_evolucionario.py`](codigo_com_evolucionario.py) | ✅ **Dois** (blocos marcados com `#####`) | **AE 1 — GA-FS** (`ga_selecao_atributos`): GA binário seleciona os atributos, sem PCA · **AE 2 — EA-WE** (`ea_ensemble_ponderado`): AE real auto-adaptativo aprende os pesos w1..w7 e o limiar θ |
+
+```bash
+source .venv/bin/activate
+
+# ANTES — sem Computação Evolucionária (~5 s)
+python codigo_sem_evolucionario.py
+
+# DEPOIS — com GA-FS + EA-WE (~30 s); padrão --seed 1016 = Run 17 do experimento
+python codigo_com_evolucionario.py
+python codigo_com_evolucionario.py --seed 1000   # qualquer outra execução: Run r = seed - 999
+```
+
+Resultado esperado no conjunto de teste (42 malignos, 72 benignos):
+
+| Script | Atributos usados | Combinação / limiar | Recall (%) | Acurácia (%) | F1 | MCC | FN | FP |
+|---|---|---|---|---|---|---|---|---|
+| `codigo_sem_evolucionario.py` (S-LR) | 8 (\|r\| > 0,70) → 2 componentes PCA | Regressão Logística, θ = 0,50 | 90.48 | 95.61 | 0.9383 | 0.9058 | 4 | 1 |
+| `codigo_com_evolucionario.py --seed 1016` | 10 atributos clínicos (GA-FS) | Pesos evoluídos, θ = 0,4694 | 97.62 | 99.12 | 0.9880 | 0.9812 | 1 | 0 |
+
+> [!NOTE]
+> A semente 1016 (Run 17) é a **melhor** das 30 execuções. A média das 30 execuções (Recall 94,29 ± 2,47%, MCC 0,9382 ± 0,0235) está na [Seção 5](#5-resultados-30-execuções-independentes-conjunto-de-teste-da-wbcd).
+
+---
+
 ## 1. Visão geral
 
 O artigo de referência (Laghmati et al., 2024) propõe um sistema de apoio ao diagnóstico (CAD) com:
@@ -36,6 +68,8 @@ flowchart LR
 ├── README.md                          # este arquivo
 ├── requirements.txt                   # dependências Python
 ├── .gitignore
+├── codigo_sem_evolucionario.py        # ANTES: pipeline clássico, SEM algoritmos evolucionários (autocontido)
+├── codigo_com_evolucionario.py        # DEPOIS: GA-FS + EA-WE, COM algoritmos evolucionários (autocontido)
 ├── experimento_ce_cancer_mama.py      # experimento COMPLETO (30 execuções + gráficos + tabelas LaTeX)
 ├── src/                               # versão didática, separada por etapa
 │   ├── comum.py                       # dados, split 80/20, 7 modelos e métricas (parte comum)
