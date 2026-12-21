@@ -1,0 +1,19 @@
+\begin{table}[htbp]
+\centering
+\caption{Comparação de desempenho no conjunto de teste da base WBCD (média $\pm$ desvio-padrão nas execuções independentes).}
+\label{tab:comparacao_resultados}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Abordagem} & \textbf{Recall (\%)} & \textbf{Acurácia (\%)} & \textbf{Precisão (\%)} & \textbf{F1-Score} & \textbf{AUC} & \textbf{Jaccard (\%)} & \textbf{MCC} \\
+\midrule
+Baseline MV (Corr>0.7 + PCA) & 90.48 & 95.61 & 97.44 & 0.9383 & 0.9937 & 88.37 & 0.9058 \\
+Baseline S-LR (Corr>0.7 + PCA) & 90.48 & 95.61 & 97.44 & 0.9383 & 0.9921 & 88.37 & 0.9058 \\
+\midrule
+GA-FS + MV & 91.27 $\pm$ 2.75 & 96.61 $\pm$ 1.15 & 99.48 $\pm$ 1.05 & 0.9518 $\pm$ 0.0166 & 0.9945 $\pm$ 0.0034 & 90.85 $\pm$ 3.05 & 0.9280 $\pm$ 0.0244 \\
+GA-FS + S-LR & 93.97 $\pm$ 2.78 & 97.46 $\pm$ 1.37 & 99.08 $\pm$ 1.53 & 0.9644 $\pm$ 0.0194 & 0.9943 $\pm$ 0.0033 & 93.19 $\pm$ 3.59 & 0.9456 $\pm$ 0.0294 \\
+\textbf{GA-FS + EA-WE (Proposta)} & 94.29 $\pm$ 2.47 & 97.11 $\pm$ 1.11 & 97.85 $\pm$ 2.39 & 0.9600 $\pm$ 0.0152 & 0.9936 $\pm$ 0.0035 & 92.34 $\pm$ 2.81 & 0.9382 $\pm$ 0.0235 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

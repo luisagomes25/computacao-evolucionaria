@@ -1,0 +1,19 @@
+# Ambiente virtual e cache do Python
+.venv/
+__pycache__/
+*.pyc
+
+# Sistema operacional
+.DS_Store
+
+# Arquivos compactados
+*.zip
+
+# Arquivos auxiliares do LaTeX
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.synctex.gz
