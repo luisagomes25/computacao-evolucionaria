@@ -1,0 +1,424 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{geometry}
+\geometry{top=2.2cm, bottom=2.2cm, left=2.3cm, right=2.3cm}
+\usepackage{setspace}
+\setstretch{1.15}
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{resultados_artigo/}}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!50!black,
+    citecolor=green!40!black,
+    urlcolor=blue!60!black
+}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{cite}
+
+\title{\textbf{Otimização Evolucionária em Dois Estágios para Diagnóstico Auxiliado por Computador do Câncer de Mama: Seleção de Atributos Binária e Combinação Ponderada Auto-Adaptativa}}
+
+\author{
+  Luís Felipe de Arruda Gomes\\
+  \small Unidade Acadêmica de Belo Jardim (UABJ) -- Universidade Federal Rural de Pernambuco (UFRPE)\\
+  \small Disciplina: Computação Evolucionária -- Prof. Ygor Amaral B. L. de Sena\\
+  \small \texttt{luis.gomes@ufrpe.br}
+}
+
+\date{Dezembro de 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Sistemas de Diagnóstico Auxiliado por Computador (CAD) baseados em Aprendizado de Máquina têm papel central na detecção precoce do câncer de mama, reduzindo biópsias desnecessárias e falsos negativos clínicos. Trabalhos recentes, como o de Laghmati et al. (2024), combinam filtro linear de correlação, Análise de Componentes Principais (PCA) e múltiplos classificadores por meio de voto majoritário ou \textit{stacking}. Contudo, essa abordagem apresenta duas limitações estruturais: a projeção via PCA destrói a interpretabilidade clínica dos atributos originais e o voto majoritário atribui peso uniforme a classificadores heterogêneos, mantendo fixo o limiar de decisão em $0{,}50$. Este artigo propõe uma reformulação evolucionária em dois estágios sobre a base \textit{Wisconsin Breast Cancer Diagnostic} (WBCD). No primeiro estágio, um Algoritmo Genético Binário (\textbf{GA-FS}) substitui o filtro de correlação e o PCA, evoluindo subconjuntos compactos de atributos clínicos originais. No segundo estágio, um Algoritmo Evolucionário de representação real com auto-adaptação log-normal do passo de mutação e cruzamento de mistura $\text{BLX-}\alpha$ (\textbf{EA-WE}) otimiza simultaneamente os pesos de sete classificadores base e o limiar de decisão $\theta$. Avaliado em 30 execuções independentes e comparado ao \textit{baseline} reproduzido pelo teste de Wilcoxon, o método proposto alcançou ganho estatisticamente significativo ($p < 0{,}05$) em todas as sete métricas avaliadas: \textit{Recall} de $94{,}29\% \pm 2{,}47\%$ (contra $90{,}48\%$), acurácia de $97{,}11\% \pm 1{,}11\%$ (contra $95{,}61\%$), F1-Score de $0{,}9600$ (contra $0{,}9383$) e MCC de $0{,}9382$ (contra $0{,}9058$), selecionando em média $9{,}83 \pm 1{,}98$ atributos clínicos interpretáveis de um total de 30.
+\end{abstract}
+
+\noindent\textbf{Palavras-chave:} Computação Evolucionária; Algoritmo Genético; Auto-adaptação; Seleção de Atributos; Ensemble Ponderado; Câncer de Mama.
+
+% =============================================================================
+% SEÇÃO 1: INTRODUÇÃO (2 PÁGINAS)
+% =============================================================================
+\section{Introdução}
+
+O câncer de mama figura como a neoplasia maligna mais incidente no mundo, tendo superado a marca de 2,26 milhões de novos casos diagnosticados anualmente segundo levantamentos da Organização Mundial da Saúde \cite{ginsburg2020breast, laghmati2024improved}. A detecção precoce por meio de exames de rastreamento, como a mamografia digital e a biópsia por punção aspirativa por agulha fina (FNA, do inglês \textit{Fine Needle Aspirate}), é o fator mais determinante para a redução da mortalidade, podendo diminuí-la entre 20\% e 40\% \cite{laghmati2024improved}. Entretanto, a interpretação manual de achados clínicos e citológicos está sujeita à fadiga visual e à variabilidade interobservador, o que pode resultar em taxas elevadas de biópsias desnecessárias ou, em um cenário ainda mais grave, em diagnósticos falso-negativos que atrasam o início da terapia oncológica.
+
+Nesse contexto, os sistemas de Diagnóstico Auxiliado por Computador (CAD, do inglês \textit{Computer-Aided Diagnosis}) apoiados por Aprendizado de Máquina (ML) consolidaram-se como ferramentas de segunda opinião para radiologistas e patologistas \cite{laghmati2024improved}. Em estudo recente, Laghmati et al. \cite{laghmati2024improved} propuseram um sistema CAD supervisionado para classificação de tumores de mama (benignos ou malignos) que integra seleção de atributos baseada em limiar fixo de correlação linear ($|r| > 0{,}70$), redução de dimensionalidade por Análise de Componentes Principais (PCA) retendo 95\% da variância, ajuste de hiperparâmetros via \textit{Grid Search} com validação cruzada estratificada e combinação de sete classificadores distintos (\textit{Random Forest}, \textit{XGBoost}, \textit{AdaBoost}, Árvore de Decisão, SVM, $k$-NN e Rede Neural Artificial) por meio de Voto Majoritário (MV) e \textit{Stacking} com Regressão Logística (S-LR).
+
+Apesar da solidez empírica do fluxo de trabalho proposto por Laghmati et al. \cite{laghmati2024improved}, uma análise crítica sob a ótica da otimização combinatória e contínua revela três gargalos estruturais relevantes para a prática clínica e computacional:
+
+\begin{enumerate}
+    \item \textbf{Perda de interpretabilidade clínica pelo PCA e miopia do filtro univariado:} A seleção inicial baseada apenas na correlação individual ($|r| > 0{,}70$) ignora interações multivariadas entre características morfológicas do núcleo celular. Em seguida, a projeção desses atributos em componentes principais ortogonais (PCA) cria combinações lineares abstratas sem significado fisiológico direto, dificultando a auditoria médica da decisão — um requisito crítico em domínios de alto risco \cite{eiben2015introduction}.
+    \item \textbf{Espaço combinatório intratável na seleção de atributos:} Na base \textit{Wisconsin Breast Cancer Diagnostic} (WBCD), que possui $d = 30$ características numéricas, o espaço de subconjuntos possíveis contém $2^{30} - 1 \approx 1{,}07 \times 10^9$ combinações. A busca exaustiva é computacionalmente inviável, tornando a seleção de atributos um problema clássico de otimização combinatória adequado a meta-heurísticas populacionais \cite{eiben2015introduction}.
+    \item \textbf{Combinação rígida no \textit{ensemble} e limiar fixo:} No voto majoritário (MV), todos os sete classificadores recebem peso idêntico ($1/7$), mesmo quando modelos individuais apresentam desempenhos discrepantes. Além disso, tanto o MV quanto o S-LR adotam por padrão o limiar de classificação $\theta = 0{,}50$, o que não reflete adequadamente a assimetria de custos clínicos entre falsos negativos (tumor maligno não detectado) e falsos positivos.
+\end{enumerate}
+
+A Computação Evolucionária (CE) oferece um arcabouço robusto para atacar esses gargalos sem depender de gradientes ou hipóteses restritivas sobre a forma da superfície de resposta \cite{eiben2015introduction}. Conforme o princípio de que problemas de modelagem podem ser convertidos em problemas de otimização ao se definir uma função de aptidão (\textit{fitness}) sobre o espaço de modelos ou de representações \cite{eiben2015introduction}, propomos neste trabalho reescrever o núcleo de otimização do sistema de Laghmati et al. \cite{laghmati2024improved} por meio de uma arquitetura evolucionária em dois estágios:
+
+\begin{itemize}
+    \item \textbf{Estágio 1 -- GA-FS (\textit{Genetic Algorithm for Feature Selection}):} Um Algoritmo Genético de representação binária que evolui subconjuntos de atributos clínicos originais, substituindo o filtro de correlação e o PCA. A função de \textit{fitness} balanceia \textit{Recall} e F1-Score em validação cruzada interna, incorporando uma penalização de parcimônia proporcional à fração de atributos selecionados.
+    \item \textbf{Estágio 2 -- EA-WE (\textit{Evolutionary Algorithm for Weighted Ensemble}):} Um Algoritmo Evolucionário de representação real com auto-adaptação do passo de mutação ($\sigma$) e cruzamento de mistura $\text{BLX-}\alpha$ \cite{eshelman1993real, eiben2015introduction}, responsável por evoluir simultaneamente o vetor de pesos contínuos $\mathbf{w} = \langle w_1, \dots, w_7 \rangle$ dos sete classificadores base e o limiar de decisão $\theta \in [0{,}25, 0{,}75]$.
+\end{itemize}
+
+As principais contribuições deste trabalho são: (i) a formalização rigorosa do problema de diagnóstico de câncer de mama sob a perspectiva da Computação Evolucionária, detalhando as oito decisões de projeto de cada algoritmo; (ii) a reprodução fiel do \textit{baseline} de Laghmati et al. \cite{laghmati2024improved} sob o mesmo particionamento estratificado de dados para comparação justa; (iii) um estudo de ablação em 30 execuções independentes comparando \textit{Baseline}, \textbf{GA-FS + MV}, \textbf{GA-FS + S-LR} e \textbf{GA-FS + EA-WE}, respaldado pelo teste estatístico não paramétrico de Wilcoxon; e (iv) a análise da dinâmica evolucionária (curvas \textit{anytime}, entropia genotípica e auto-adaptação de $\sigma$) e da relevância clínica dos atributos selecionados.
+
+O restante do artigo está organizado da seguinte forma: a Seção 2 revisa os trabalhos relacionados em diagnóstico de câncer de mama com ML e CE; a Seção 3 formaliza o problema e apresenta a proposta evolucionária em dois estágios; a Seção 4 descreve a metodologia experimental; a Seção 5 apresenta e discute os resultados obtidos; e a Seção 6 sintetiza as conclusões e trabalhos futuros.
+
+\clearpage
+
+% =============================================================================
+% SEÇÃO 2: TRABALHOS RELACIONADOS (2 PÁGINAS)
+% =============================================================================
+\section{Trabalhos Relacionados}
+
+A aplicação de técnicas de Aprendizado de Máquina na classificação de tumores mamários, particularmente sobre a base pública WBCD, tem sido amplamente investigada na literatura recente. Esta seção revisa os principais estudos comparados por Laghmati et al. \cite{laghmati2024improved} e contextualiza o papel da Computação Evolucionária na seleção de atributos e na construção de \textit{ensembles}.
+
+\subsection{Classificadores Supervisionados e Ensembles na Base WBCD}
+
+Al-Azzam e Shatnawi \cite{alazzam2021comparing} realizaram um estudo comparativo abrangente envolvendo nove algoritmos supervisionados e semissupervisionados (Árvore de Decisão, \textit{Gradient Boosting}, Naive Bayes Gaussiano, $k$-NN, Regressão Logística, \textit{Random Forest}, SVM Linear, SVM RBF e XGBoost) sobre a base WBCD. Em seus experimentos, o classificador $k$-NN atingiu a maior acurácia (98\%), seguido por SVM Linear e XGBoost (97\%). Resultados coerentes foram observados por Amrane et al. \cite{amrane2018breast}, nos quais o $k$-NN obteve 97,5\% de acurácia, superando o Naive Bayes (96,1\%).
+
+Outras abordagens exploraram redes neurais e máquinas de vetores de suporte. Islam et al. \cite{islam2020breast} compararam cinco classificadores (SVM, $k$-NN, RF, ANN e Regressão Logística), reportando que a Rede Neural Artificial alcançou 98,57\% de acurácia e F1-Score de 98,90\%. Agarap \cite{agarap2018breast} avaliou seis modelos, incluindo uma arquitetura híbrida GRU-SVM, obtendo desempenho superior com o Perceptron Multicamadas (MLP), que atingiu 99\% de acurácia, embora o estudo não tenha reportado métricas essenciais para dados desbalanceados, como sensibilidade (\textit{Recall}), precisão ou MCC. Já Naji et al. \cite{naji2021machine} compararam SVM, RF, Regressão Logística, DT e $k$-NN, destacando o SVM com 97,2\% de acurácia e 96,5\% de sensibilidade.
+
+No eixo de redução de dimensionalidade e combinação de modelos, Omondiagbe et al. \cite{omondiagbe2019machine} investigaram a integração de seleção de atributos (CFS e RFE) e extração de características (PCA e LDA) com SVM, ANN e Naive Bayes. O modelo híbrido SVM-LDA atingiu 98,8\% de acurácia e 98,4\% de sensibilidade, superando as variantes com PCA (97,6\% na ANN-PCA) e evidenciando que transformações supervisionadas ou seleção direta preservam melhor a separabilidade das classes. Wang et al. \cite{wang2018support} propuseram o algoritmo WAUCE (\textit{Weighted Area Under the ROC Curve Ensemble}), combinando 12 estruturas de SVM ponderadas pela área sob a curva ROC, alcançando 97,68\% de acurácia e 94,75\% de sensibilidade na WBCD.
+
+Mais recentemente, Laghmati et al. \cite{laghmati2024improved} consolidaram um sistema CAD completo combinando sete classificadores (RF, XGBoost, AdaBoost, DT, SVM, $k$-NN e ANN) treinados após filtragem por correlação ($|r| > 0{,}70$) e compressão via PCA (retendo 95\% da variância, o que reduziu os 8 atributos filtrados a apenas 2 componentes principais na WBCD). Utilizando \textit{GridSearchCV} estratificado de 10 \textit{folds} otimizado para \textit{Recall}, os autores reportaram 97,37\% de acurácia, 95,35\% de \textit{Recall} e MCC de 0,94 com o modelo S-LR, demonstrando a superioridade do \textit{stacking} frente aos modelos isolados e ao voto majoritário.
+
+\subsection{Computação Evolucionária em Diagnóstico Médico}
+
+Apesar do sucesso dos métodos clássicos, a literatura aponta limitações recorrentes nos trabalhos acima: uso de hiperparâmetros padrão ou grades fixas pequenas (\textit{Grid Search}), dependência de transformações lineares não interpretáveis (PCA) e ausência de validação estatística em múltiplas execuções independentes \cite{laghmati2024improved}.
+
+Dhahri et al. \cite{dhahri2019automated} demonstraram o potencial da Computação Evolucionária nesse domínio ao empregar Programação Genética para automatizar a seleção de atributos e o ajuste de hiperparâmetros de classificadores na base WBCD, alcançando AUC de 98,2\% com o AdaBoost. Do ponto de vista teórico, Eiben e Smith \cite{eiben2015introduction} destacam que a principal vantagem dos algoritmos evolucionários em tarefas de modelagem e otimização reside na sua robustez em espaços grandes, descontínuos ou multimodais, bem como na capacidade de gerar soluções auditáveis — aspecto fundamental quando médicos precisam compreender quais variáveis clínicas sustentam um diagnóstico.
+
+\begin{table}[htbp]
+\centering
+\caption{Síntese comparativa dos principais trabalhos relacionados na base WBCD.}
+\label{tab:trabalhos_relacionados}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Estudo} & \textbf{Técnica Principal} & \textbf{Seleção / Extração} & \textbf{Uso de CE} & \textbf{Acurácia (\%)} & \textbf{Recall (\%)} \\
+\midrule
+Agarap (2018) \cite{agarap2018breast} & MLP / GRU-SVM & Nenhuma & Não & 99,00 & N/I \\
+Wang et al. (2018) \cite{wang2018support} & WAUCE (12 SVMs) & Nenhuma & Não & 97,68 & 94,75 \\
+Omondiagbe et al. (2019) \cite{omondiagbe2019machine} & SVM-LDA / ANN-PCA & CFS, RFE, PCA, LDA & Não & 98,80 & 98,40 \\
+Dhahri et al. (2019) \cite{dhahri2019automated} & AdaBoost + GP & Prog. Genética & Sim & N/I & N/I (AUC 98,2) \\
+Islam et al. (2020) \cite{islam2020breast} & ANN & Nenhuma & Não & 98,57 & 100,00 \\
+Al-Azzam e Shatnawi (2021) \cite{alazzam2021comparing} & $k$-NN / XGBoost & Nenhuma & Não & 98,00 & 98,00 \\
+Naji et al. (2021) \cite{naji2021machine} & SVM & Nenhuma & Não & 97,20 & 96,50 \\
+Laghmati et al. (2024) \cite{laghmati2024improved} & S-LR (7 modelos) & Corr $>0{,}7$ + PCA & Não & 97,37 & 95,35 \\
+\midrule
+\textbf{Este Trabalho (2026)} & \textbf{GA-FS + EA-WE (7 modelos)} & \textbf{GA Binário (sem PCA)} & \textbf{Sim (2 estágios)} & \textbf{97,11 $\pm$ 1,11*} & \textbf{94,29 $\pm$ 2,47*} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.15cm}
+\footnotesize{*Média $\pm$ desvio-padrão em 30 execuções independentes (melhor execução: 99,12\% de acurácia e 97,62\% de \textit{Recall}). N/I = Não informado.}
+\end{table}
+
+Conforme sintetizado na Tabela~\ref{tab:trabalhos_relacionados}, a maioria dos estudos reporta resultados de uma única divisão treino/teste sem análise de variância ou testes de significância. Além disso, nenhum dos trabalhos revisados combina, em um mesmo fluxo, a seleção evolucionária binária de atributos interpretáveis com a otimização evolucionária contínua auto-adaptativa dos pesos e do limiar de decisão de um \textit{ensemble} heterogêneo de sete classificadores. É exatamente essa lacuna que a proposta da próxima seção endereça.
+
+\clearpage
+
+% =============================================================================
+% SEÇÃO 3: PROPOSTA / PROBLEMA (3 PÁGINAS)
+% =============================================================================
+\section{Formalização do Problema e Proposta Evolucionária}
+
+\subsection{Visão da Caixa-Preta e Conversão de Modelagem em Otimização}
+
+Na taxonomia clássica da Computação Evolucionária \cite{eiben2015introduction}, todo sistema pode ser analisado pela visão da caixa-preta composta por três elementos: \textit{Entrada}, \textit{Modelo} e \textit{Saída}. O diagnóstico do câncer de mama a partir de dados rotulados $(\mathbf{x}_i, y_i)$ nasce como um problema de \textbf{modelagem} (identificação de sistemas): conhecem-se as entradas (atributos morfológicos das células) e as saídas (benigno ou maligno), e procura-se o modelo $m \in \mathcal{M}$ que generalize corretamente para novos pacientes.
+
+Para que um algoritmo evolucionário — cujo mecanismo fundamental é o ciclo \textit{gerar e testar} guiado por uma medida numérica de qualidade — ataque esse problema, converte-se a modelagem em dois problemas acoplados de \textbf{otimização} \cite{eiben2015introduction}:
+
+\begin{enumerate}
+    \item \textbf{Otimização Combinatória (Seleção de Atributos):} Dado o conjunto completo de $d = 30$ atributos $\mathcal{F} = \{f_1, \dots, f_{30}\}$, busca-se o subconjunto binário $\mathbf{b}^* \in \{0, 1\}^{30} \setminus \{\mathbf{0}\}$ que maximize a capacidade discriminativa em validação cruzada sob penalização de dimensionalidade. Trata-se de um problema de otimização combinatória com espaço de busca de tamanho $|\mathcal{S}_1| = 2^{30} - 1 \approx 1{,}07 \times 10^9$ candidatos, cuja paisagem adaptativa é multimodal e descontínua devido às interações não lineares e colinearidades entre atributos.
+    \item \textbf{Otimização Numérica Contínua (Pesos e Limiar do Ensemble):} Dados $K = 7$ classificadores base treinados sobre os atributos selecionados, produzindo probabilidades estimadas fora da amostra (\textit{out-of-fold}) $p_k(\mathbf{x}) \in [0, 1]$, busca-se o vetor real $\mathbf{v}^* = \langle w_1, \dots, w_7, \theta \rangle \in [0, 1]^7 \times [0{,}25, 0{,}75]$ que maximize uma métrica clínica composta. Como o limiar $\theta$ induz degraus na matriz de confusão, a função objetivo é não diferenciável e apresenta platôs, inviabilizando métodos baseados em gradiente e justificando o uso de busca evolucionária contínua \cite{eiben2015introduction}.
+\end{enumerate}
+
+Pelo teorema \textit{No Free Lunch} \cite{wolpert1997no}, nenhum algoritmo é universalmente ótimo para todos os problemas; o desempenho prático depende de alinhar a representação genética, os operadores de variação e a função de aptidão à estrutura específica do domínio. A seguir, detalhamos as oito decisões de projeto \cite{eiben2015introduction} para cada estágio da arquitetura proposta.
+
+\subsection{Estágio 1: Algoritmo Genético Binário para Seleção de Atributos (GA-FS)}
+
+O GA-FS substitui integralmente o filtro de correlação ($|r| > 0{,}70$) e o PCA de Laghmati et al. \cite{laghmati2024improved}. Como a decisão sobre cada atributo é naturalmente booleana (incluir ou excluir), a representação binária é o mapeamento mais direto e sem distorções \cite{eiben2015introduction}.
+
+\begin{itemize}
+    \item \textbf{Representação (Genótipo e Fenótipo):} Cada genótipo é uma \textit{string} binária $\mathbf{b} = \langle b_1, b_2, \dots, b_{30} \rangle \in \{0, 1\}^{30}$, onde $b_j = 1$ indica que o $j$-ésimo atributo clínico original integra o fenótipo (subconjunto de colunas usado no treinamento). Caso um indivíduo resulte no vetor nulo ($\sum b_j = 0$), um gene aleatório é ativado para garantir factibilidade.
+    \item \textbf{Função de Avaliação (\textit{Fitness}):} Para cada genótipo $\mathbf{b}$, avalia-se o subconjunto correspondente por validação cruzada estratificada de 5 \textit{folds} exclusivamente sobre o conjunto de treino (evitando vazamento de dados), utilizando Análise Discriminante Linear (LDA) como classificador \textit{wrapper} rápido e determinístico. A aptidão é definida por:
+    \begin{equation}
+        F_{\text{GA}}(\mathbf{b}) = 0{,}50 \cdot \text{Recall}_{\text{CV}}(\mathbf{b}) + 0{,}50 \cdot \text{F1}_{\text{CV}}(\mathbf{b}) - \lambda \cdot \frac{\|\mathbf{b}\|_1}{d},
+        \label{eq:fitness_gafs}
+    \end{equation}
+    com $\lambda = 0{,}03$ e $d = 30$. A Equação~\eqref{eq:fitness_gafs} prioriza a detecção de casos malignos (\textit{Recall}) equilibrada pela precisão (F1-Score), enquanto o termo de regularização favorece modelos mais parcimoniosos e interpretáveis.
+    \item \textbf{População e Inicialização:} População fixa de $N = 30$ indivíduos (recurso limitado que induz pressão seletiva), inicializados aleatoriamente com probabilidade $0{,}5$ por bit.
+    \item \textbf{Seleção de Pais:} Seleção por torneio de tamanho $k = 3$, que preserva pressão seletiva constante sem exigir reescalonamento da \textit{fitness} e mantém chance não nula de sobrevivência para soluções intermediárias, mitigando convergência prematura.
+    \item \textbf{Cruzamento (Recombinação):} \textbf{Cruzamento uniforme} com taxa $p_c = 0{,}80$ e limiar $0{,}5$ por posição. A escolha do cruzamento uniforme em vez do corte de um ponto é deliberada: como os atributos da base WBCD não possuem ordenação espacial intrínseca, operadores de $n$ pontos introduziriam \textit{viés posicional} artificial, ao passo que o cruzamento uniforme trata todas as posições simetricamente \cite{eiben2015introduction}.
+    \item \textbf{Mutação:} Inversão bit a bit (\textit{bit-flip}) independente com taxa $p_m = 1/d = 1/30 \approx 0{,}0333$, alterando em média um gene por filho e garantindo conectividade completa do espaço de Hamming.
+    \item \textbf{Seleção de Sobreviventes e Término:} Substituição geracional com \textbf{elitismo} dos 2 melhores indivíduos, encerrando após $G_1 = 40$ gerações.
+\end{itemize}
+
+\subsection{Estágio 2: Algoritmo Evolucionário Auto-Adaptativo para Ensemble (EA-WE)}
+
+Selecionados os atributos clínicos pelo GA-FS, os sete classificadores base (RF, XGBoost, AdaBoost, DT, SVM, $k$-NN e MLP) são treinados gerando predições probabilísticas fora da amostra (\textit{out-of-fold}) $\mathbf{P}_{\text{oof}} \in [0, 1]^{n_{\text{tr}} \times 7}$. O EA-WE evolui os pesos contínuos e o limiar de decisão usando representação de ponto flutuante e \textbf{auto-adaptação} inspirada em Estratégias de Evolução \cite{eiben2015introduction}.
+
+\begin{itemize}
+    \item \textbf{Representação:} Cada indivíduo carrega a solução candidata e seu próprio parâmetro de estratégia (tamanho do passo $\sigma$):
+    \begin{equation}
+        \mathbf{a} = \langle w_1, w_2, \dots, w_7, \theta, \sigma \rangle \in [0, 1]^7 \times [0{,}25, 0{,}75] \times [\sigma_{\min}, \infty).
+    \end{equation}
+    Na decodificação para o fenótipo, os pesos são normalizados ($\tilde{w}_k = w_k / \sum_{j=1}^7 w_j$) e a predição final do \textit{ensemble} para um paciente $i$ é $\hat{y}_i = \mathbb{I}\!\left(\sum_{k=1}^7 \tilde{w}_k p_{i,k} \ge \theta\right)$.
+    \item \textbf{Função de Avaliação (\textit{Fitness}):} Calculada sobre as predições \textit{out-of-fold} do conjunto de treino:
+    \begin{equation}
+        F_{\text{EA}}(\mathbf{a}) = 0{,}40 \cdot \text{Recall}_{\text{oof}}(\mathbf{a}) + 0{,}40 \cdot \text{F1}_{\text{oof}}(\mathbf{a}) + 0{,}20 \cdot \text{MCC}_{\text{oof}}(\mathbf{a}).
+        \label{eq:fitness_eawe}
+    \end{equation}
+    A inclusão do coeficiente de correlação de Matthews (MCC) garante que a otimização do limiar $\theta$ não sacrifique excessivamente os verdadeiros negativos.
+    \item \textbf{Cruzamento de Mistura ($\text{BLX-}\alpha$):} Para evitar o encolhimento progressivo da faixa de valores típico do cruzamento aritmético simples \cite{eiben2015introduction}, adota-se o cruzamento de mistura $\text{BLX-}\alpha$ \cite{eshelman1993real} com $\alpha = 0{,}5$: para cada gene $j$, sorteia-se $u \sim U(0, 1)$, calcula-se $\gamma = (1 + 2\alpha)u - \alpha$ e gera-se $z_j = (1-\gamma)x_j + \gamma y_j$. Para o parâmetro de estratégia $\sigma$, aplica-se recombinação intermediária $\sigma_c = 0{,}5(\sigma_1 + \sigma_2)$.
+    \item \textbf{Mutação Gaussiana Auto-Adaptativa:} Seguindo estritamente a regra de atualizar primeiro o passo e depois a solução \cite{eiben2015introduction}, tem-se:
+    \begin{align}
+        \sigma' &= \max\!\left(\sigma_{\min},\; \sigma \cdot \exp\big(\tau \cdot \mathcal{N}(0, 1)\big)\right), \quad \tau = \frac{1}{\sqrt{8}}, \\
+        x'_j &= \text{clip}\!\left(x_j + \sigma' \cdot \mathcal{N}_j(0, 1)\right), \quad j = 1, \dots, 8,
+    \end{align}
+    com piso $\sigma_{\min} = 0{,}005$ para impedir a estagnação do passo. Dessa forma, $\sigma$ coevolui indiretamente pela seleção: passos grandes favorecem exploração nas gerações iniciais e passos menores refinam os pesos próximo ao ótimo.
+    \item \textbf{População, Seleção e Término:} População de $\mu = 20$ pais gerando $\lambda_{\text{off}} = 100$ filhos por geração (razão $5:1$, condição necessária para o funcionamento da auto-adaptação \cite{eiben2015introduction}), com seleção de pais por torneio ($k=2$), seleção de sobreviventes $(\mu, \lambda)$ preservando 1 indivíduo elitista, e critério de término em $G_2 = 60$ gerações.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Resumo das oito decisões de projeto dos dois algoritmos evolucionários propostos.}
+\label{tab:oito_decisoes}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lll}
+\toprule
+\textbf{Componente} & \textbf{Estágio 1: GA-FS} & \textbf{Estágio 2: EA-WE} \\
+\midrule
+Representação & \textit{String} binária de 30 bits & Vetor real $\langle w_1,\dots,w_7,\theta,\sigma \rangle$ \\
+Função de \textit{Fitness} & $0{,}5\text{Rec} + 0{,}5\text{F1} - 0{,}03(\|\mathbf{b}\|_1/30)$ & $0{,}4\text{Rec} + 0{,}4\text{F1} + 0{,}2\text{MCC}$ \\
+População & $N = 30$ (fixa) & $\mu = 20$ pais, $\lambda_{\text{off}} = 100$ filhos \\
+Seleção de Pais & Torneio ($k = 3$) & Torneio ($k = 2$) \\
+Cruzamento & Uniforme ($p_c = 0{,}80$) & Mistura $\text{BLX-}\alpha$ ($\alpha = 0{,}5$) + média em $\sigma$ \\
+Mutação & Inversão de bit ($p_m = 1/30$) & Auto-adaptativa log-normal ($\tau = 1/\sqrt{8}$) + Gaussiana \\
+Sobreviventes & Geracional + Elitismo (2) & $(\mu, \lambda)$ + Elitismo (1) \\
+Inicialização / Término & Aleatória / 40 gerações & Aleatória / 60 gerações \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\clearpage
+
+% =============================================================================
+% SEÇÃO 4: METODOLOGIA (2 PÁGINAS)
+% =============================================================================
+\section{Metodologia Experimental}
+
+\subsection{Conjunto de Dados e Pré-processamento}
+
+Os experimentos foram conduzidos sobre a base \textit{Wisconsin Breast Cancer Diagnostic} (WBCD), disponibilizada pela Universidade de Wisconsin e utilizada como referência principal em Laghmati et al. \cite{laghmati2024improved}. A base contém $569$ instâncias de pacientes obtidas a partir de imagens digitalizadas de biópsias FNA, descritas por $30$ atributos numéricos contínuos correspondentes à média, erro-padrão e pior valor (média dos três maiores valores) de dez características morfológicas nucleares: raio, textura, perímetro, área, suavidade, compacidade, concavidade, pontos côncavos, simetria e dimensão fractal.
+
+A distribuição de classes é moderadamente desbalanceada: $357$ casos benignos ($62{,}74\%$, classe negativa $0$) e $212$ casos malignos ($37{,}26\%$, classe positiva $1$). Seguindo o protocolo de Laghmati et al. \cite{laghmati2024improved}, os dados foram particionados de forma estratificada na proporção $80:20$ ($455$ amostras para treinamento e $114$ amostras independentes para teste, preservando $42$ casos malignos e $72$ benignos no conjunto de teste). Para evitar qualquer vazamento de informação (\textit{data leakage}), a padronização $z$-score ($\mu = 0, \sigma = 1$), o cálculo da matriz de correlação, o ajuste do PCA, a execução do GA-FS e a otimização do EA-WE foram realizados exclusivamente sobre os dados de treinamento, aplicando-se as transformações aprendidas ao conjunto de teste apenas na avaliação final.
+
+\subsection{Configuração dos Classificadores Base e Protocolo de Comparação}
+
+Para garantir comparação controlada com o artigo original \cite{laghmati2024improved}, foram implementados os mesmos sete classificadores supervisionados em Python (bibliotecas \texttt{scikit-learn 1.10.0} e \texttt{xgboost 3.4.1}): \textit{Random Forest} (RF, 150 árvores, profundidade máxima 11), \textit{XGBoost} (300 estimadores, profundidade 6, taxa de aprendizado $0{,}05$), \textit{AdaBoost} (150 estimadores, taxa $0{,}1$), Árvore de Decisão (DT, profundidade 11, mínimo de 4 amostras por folha), SVM (kernel RBF, $C = 1{,}0$), $k$-NN ($k = 5$, distância euclidiana ponderada pela distância) e Rede Neural Artificial MLP (arquitetura de duas camadas ocultas com 64 e 32 neurônios, ativação ReLU, até 500 épocas). As probabilidades fora da amostra (\textit{out-of-fold}) utilizadas tanto pelo S-LR quanto pelo EA-WE foram obtidas via validação cruzada estratificada de 10 \textit{folds}.
+
+O protocolo experimental avaliou cinco configurações em um estudo de ablação estruturado:
+\begin{enumerate}
+    \item \textbf{Baseline MV (Corr $> 0{,}7$ + PCA):} Reprodução do pipeline de Laghmati et al. \cite{laghmati2024improved} com voto majoritário.
+    \item \textbf{Baseline S-LR (Corr $> 0{,}7$ + PCA):} Reprodução do melhor modelo de Laghmati et al. \cite{laghmati2024improved} (\textit{stacking} com regressão logística).
+    \item \textbf{GA-FS + MV:} Isola o ganho do Estágio 1 mantendo voto majoritário uniforme.
+    \item \textbf{GA-FS + S-LR:} Combina a seleção evolucionária de atributos com o meta-modelo de regressão logística do artigo original.
+    \item \textbf{GA-FS + EA-WE (Proposta Completa):} Integra ambos os estágios evolucionários.
+\end{enumerate}
+
+Devido à natureza estocástica dos algoritmos evolucionários, todas as configurações baseadas em CE foram executadas em \textbf{30 execuções independentes} (sementes distintas de $1000$ a $1029$), reportando-se média e desvio-padrão. A significância estatística dos ganhos em relação ao \textit{Baseline} S-LR foi verificada por meio do \textbf{teste não paramétrico unilateral de Wilcoxon} ($\alpha = 0{,}05$).
+
+\subsection{Métricas de Avaliação}
+
+A partir dos elementos da matriz de confusão — Verdadeiros Positivos (TP, malignos corretos), Verdadeiros Negativos (TN, benignos corretos), Falsos Positivos (FP) e Falsos Negativos (FN) — foram computadas as mesmas sete métricas adotadas por Laghmati et al. \cite{laghmati2024improved}:
+
+\begin{align}
+    \text{Acurácia} &= \frac{TP + TN}{TP + TN + FP + FN}, &
+    \text{Precisão} &= \frac{TP}{TP + FP}, &
+    \text{Recall} &= \frac{TP}{TP + FN}, \\[4pt]
+    \text{F1-Score} &= \frac{2TP}{2TP + FP + FN}, &
+    \text{Jaccard} &= \frac{TP}{TP + FP + FN},
+\end{align}
+\begin{equation}
+    \text{MCC} = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP + FP)(TP + FN)(TN + FP)(TN + FN)}},
+\end{equation}
+além da Área sob a Curva ROC (\textbf{AUC}), que avalia a capacidade discriminativa global independente do limiar de decisão. Em diagnóstico oncológico, \textit{Recall} e MCC assumem papel prioritário: o primeiro mede diretamente a capacidade de evitar falsos negativos, enquanto o segundo penaliza desequilíbrios entre as quatro células da matriz de confusão. Para monitorar a dinâmica interna da evolução, também foram registradas a cada geração a melhor \textit{fitness}, a \textit{fitness} média, a entropia genotípica de Shannon no GA-FS e o valor médio do passo auto-adaptativo $\sigma$ no EA-WE.
+
+\clearpage
+
+% =============================================================================
+% SEÇÃO 5: RESULTADOS E DISCUSSÃO (4 PÁGINAS)
+% =============================================================================
+\section{Resultados e Discussão}
+
+\subsection{Reprodução do Baseline e Comparação Global}
+
+Na reprodução do \textit{baseline} de Laghmati et al. \cite{laghmati2024improved} sobre o conjunto de treinamento da WBCD, o filtro de correlação linear ($|r| > 0{,}70$) reteve exatamente os 8 atributos reportados pelos autores (\textit{mean radius}, \textit{mean perimeter}, \textit{mean area}, \textit{mean concave points}, \textit{worst radius}, \textit{worst perimeter}, \textit{worst area} e \textit{worst concave points}), e a aplicação do PCA com limiar de 95\% da variância explicada comprimiu esses atributos em apenas 2 componentes principais. No conjunto de teste independente ($114$ pacientes), tanto o \textbf{Baseline MV} quanto o \textbf{Baseline S-LR} obtiveram $90{,}48\%$ de \textit{Recall} ($38$ TP e $4$ FN), $95{,}61\%$ de acurácia, $97{,}44\%$ de precisão ($1$ FP), F1-Score de $0{,}9383$, Jaccard de $88{,}37\%$ e MCC de $0{,}9058$.
+
+A Tabela~\ref{tab:comparacao_resultados} consolida os resultados do estudo de ablação nas 30 execuções independentes, enquanto a Tabela~\ref{tab:wilcoxon} apresenta o teste de significância estatística de Wilcoxon comparando a proposta completa (\textbf{GA-FS + EA-WE}) ao \textbf{Baseline S-LR}.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparação de desempenho no conjunto de teste da base WBCD (média $\pm$ desvio-padrão em 30 execuções independentes).}
+\label{tab:comparacao_resultados}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Abordagem} & \textbf{Recall (\%)} & \textbf{Acurácia (\%)} & \textbf{Precisão (\%)} & \textbf{F1-Score} & \textbf{AUC} & \textbf{Jaccard (\%)} & \textbf{MCC} \\
+\midrule
+Baseline MV (Corr$>0{,}7$ + PCA) & 90,48 & 95,61 & 97,44 & 0,9383 & 0,9937 & 88,37 & 0,9058 \\
+Baseline S-LR (Corr$>0{,}7$ + PCA) & 90,48 & 95,61 & 97,44 & 0,9383 & 0,9921 & 88,37 & 0,9058 \\
+\midrule
+GA-FS + MV & 91,27 $\pm$ 2,75 & 96,61 $\pm$ 1,15 & \textbf{99,48 $\pm$ 1,05} & 0,9518 $\pm$ 0,0166 & \textbf{0,9945 $\pm$ 0,0034} & 90,85 $\pm$ 3,05 & 0,9280 $\pm$ 0,0244 \\
+GA-FS + S-LR & 93,97 $\pm$ 2,78 & \textbf{97,46 $\pm$ 1,37} & 99,08 $\pm$ 1,53 & \textbf{0,9644 $\pm$ 0,0194} & 0,9943 $\pm$ 0,0033 & \textbf{93,19 $\pm$ 3,59} & \textbf{0,9456 $\pm$ 0,0294} \\
+\textbf{GA-FS + EA-WE (Proposta)} & \textbf{94,29 $\pm$ 2,47} & 97,11 $\pm$ 1,11 & 97,85 $\pm$ 2,39 & 0,9600 $\pm$ 0,0152 & 0,9936 $\pm$ 0,0035 & 92,34 $\pm$ 2,81 & 0,9382 $\pm$ 0,0235 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Teste unilateral de Wilcoxon ($H_1$: GA-FS + EA-WE $>$ Baseline S-LR) nas 30 execuções.}
+\label{tab:wilcoxon}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Métrica} & \textbf{Baseline S-LR} & \textbf{GA-FS + EA-WE (Média $\pm$ DP)} & \textbf{Ganho Absoluto} & \textbf{$p$-valor (Wilcoxon)} \\
+\midrule
+Recall (\%) & 90,48 & 94,29 $\pm$ 2,47 & $+3{,}81$ p.p. & $< 0{,}0001$ \\
+Acurácia (\%) & 95,61 & 97,11 $\pm$ 1,11 & $+1{,}50$ p.p. & $< 0{,}0001$ \\
+Precisão (\%) & 97,44 & 97,85 $\pm$ 2,39 & $+0{,}41$ p.p. & $0{,}0028$ \\
+F1-Score & 0,9383 & 0,9600 $\pm$ 0,0152 & $+0{,}0217$ & $< 0{,}0001$ \\
+AUC & 0,9921 & 0,9936 $\pm$ 0,0035 & $+0{,}0015$ & $0{,}0103$ \\
+Jaccard (\%) & 88,37 & 92,34 $\pm$ 2,81 & $+3{,}97$ p.p. & $< 0{,}0001$ \\
+MCC & 0,9058 & 0,9382 $\pm$ 0,0235 & $+0{,}0324$ & $< 0{,}0001$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Dois achados científicos importantes emergem do estudo de ablação. Primeiro, a substituição do par \textit{Correlação + PCA} pelo \textbf{GA-FS} isoladamente já promoveu um salto expressivo em todas as configurações: mesmo com voto majoritário simples (\textbf{GA-FS + MV}), a acurácia subiu de $95{,}61\%$ para $96{,}61\%$ e o MCC de $0{,}9058$ para $0{,}9280$. Isso confirma que a compressão ortogonal do PCA descartava informação discriminativa relevante que o Algoritmo Genético preservou nos atributos clínicos originais.
+
+Segundo, a comparação entre \textbf{GA-FS + S-LR} e \textbf{GA-FS + EA-WE} revela um \textit{trade-off} clinicamente elucidativo. Enquanto o \textbf{GA-FS + S-LR} obteve médias ligeiramente superiores em acurácia ($97{,}46\%$) e MCC ($0{,}9456$), a proposta completa \textbf{GA-FS + EA-WE} atingiu o \textbf{maior \textit{Recall} médio de todo o experimento ($94{,}29\% \pm 2{,}47\%$)} e a \textbf{menor dispersão estatística} em acurácia (DP $1{,}11\%$ vs. $1{,}37\%$), F1-Score (DP $0{,}0152$ vs. $0{,}0194$) e MCC (DP $0{,}0235$ vs. $0{,}0294$). Esse comportamento decorre diretamente da função objetivo da Equação~\eqref{eq:fitness_eawe}: ao evoluir o limiar médio para $\theta = 0{,}4332 \pm 0{,}0871$ (abaixo do padrão $0{,}50$), o EA-WE priorizou sistematicamente a captura de tumores malignos. Na melhor execução (Run 17, com apenas 10 atributos e $\theta = 0{,}469$), o \textbf{GA-FS + EA-WE} alcançou $99{,}12\%$ de acurácia, $97{,}62\%$ de \textit{Recall}, F1-Score de $0{,}9880$ e MCC de $0{,}9812$ (apenas 1 falso negativo e 0 falsos positivos).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{fig_boxplot_metricas.pdf}
+    \caption{Distribuição de \textit{Recall}, Acurácia e MCC nas 30 execuções independentes para as variantes evolucionárias em comparação ao \textit{Baseline} S-LR (linha tracejada azul).}
+    \label{fig:boxplot}
+\end{figure}
+
+A Figura~\ref{fig:boxplot} reforça essa análise visualmente: em todas as três métricas críticas, a mediana e praticamente toda a caixa interquartil das abordagens evolucionárias situam-se acima da linha de referência do \textit{Baseline} S-LR.
+
+\subsection{Análise da Dinâmica Evolucionária: Convergência, Diversidade e Auto-Adaptação}
+
+A Figura~\ref{fig:conv_gafs} ilustra a evolução do GA-FS ao longo das 40 gerações (média e faixa de $\pm 1$ desvio-padrão nas 30 execuções). Observa-se o comportamento clássico de curva \textit{anytime} descrito em \cite{eiben2015introduction}: o maior ganho de aptidão ocorre na primeira metade da busca (entre as gerações 0 e 15), seguido por refinamento assintótico. Paralelamente, a entropia genotípica de Shannon cai gradualmente de próximo a $1{,}0$ bit (população inicial maximamente diversa) para patamares intermediários sem colapsar a zero, evidenciando que a taxa de mutação $p_m = 1/30$ e o torneio $k=3$ evitaram convergência prematura.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{fig_convergencia_gafs.pdf}
+    \caption{Dinâmica do Estágio 1 (GA-FS): (esquerda) evolução da melhor \textit{fitness} e da \textit{fitness} média da população; (direita) decaimento controlado da entropia genotípica de Shannon.}
+    \label{fig:conv_gafs}
+\end{figure}
+
+No Estágio 2 (Figura~\ref{fig:conv_eawe}), verifica-se empiricamente o princípio teórico da auto-adaptação \cite{eiben2015introduction}: sem qualquer agendamento externo, o tamanho médio do passo $\sigma$ decai monotonicamente ao longo das 60 gerações à medida que a população se aproxima das regiões de alta aptidão no espaço $\mathbb{R}^8$, transitando automaticamente de uma fase exploratória (passos largos) para uma fase de explotação fina dos pesos e do limiar $\theta$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{fig_convergencia_eawe_sigma.pdf}
+    \caption{Dinâmica do Estágio 2 (EA-WE): (esquerda) curva de convergência da \textit{fitness} composta; (direita) redução espontânea do passo de mutação auto-adaptativo $\sigma$.}
+    \label{fig:conv_eawe}
+\end{figure}
+
+\subsection{Interpretabilidade Clínica e Pesos Aprendidos no Ensemble}
+
+Ao contrário do PCA, o GA-FS selecionou em média apenas $9{,}83 \pm 1{,}98$ atributos clínicos originais (redução de $67{,}2\%$ na dimensionalidade). A Figura~\ref{fig:atributos} apresenta os 12 atributos mais frequentemente escolhidos nas 30 execuções. Nota-se que o Algoritmo Genético não apenas redescobriu variáveis de alta correlação linear, como \textit{worst area}, \textit{worst radius} e \textit{worst concave points}, mas também identificou atributos de textura e irregularidade que o filtro univariado $|r| > 0{,}70$ descartava integralmente (barras azuis), demonstrando sua capacidade de capturar sinergias multivariadas clinicamente interpretáveis.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.84\textwidth]{fig_atributos_frequencia.pdf}
+    \caption{Frequência de seleção dos 12 principais atributos clínicos pelo GA-FS nas 30 execuções, distinguindo os presentes no filtro $|r| > 0{,}70$ (verde) daqueles descobertos exclusivamente pelo GA-FS (azul).}
+    \label{fig:atributos}
+\end{figure}
+
+A Tabela~\ref{tab:pesos_ensemble} e a Figura~\ref{fig:pesos} detalham os pesos normalizados aprendidos pelo EA-WE. Em contraste com o peso uniforme ($1/7 \approx 0{,}1429$) do voto majoritário, o algoritmo evolucionário concentrou maior autoridade decisória nos classificadores não lineares de fronteira suave — \textbf{MLP} ($0{,}2178$) e \textbf{SVM} ($0{,}2014$) —, que juntos respondem por cerca de $42\%$ do voto ponderado, reduzindo o peso de modelos baseados em árvores individuais ou mais propensos a sobreajuste em subespaços compactos, como \textbf{XGBoost} ($0{,}0781$) e \textbf{DT} ($0{,}0902$).
+
+\begin{table}[htbp]
+\centering
+\caption{Pesos normalizados aprendidos pelo algoritmo evolucionário auto-adaptativo (EA-WE) nas 30 execuções.}
+\label{tab:pesos_ensemble}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Classificador} & \textbf{MLP} & \textbf{SVM} & \textbf{$k$-NN} & \textbf{AdaBoost} & \textbf{RF} & \textbf{DT} & \textbf{XGBoost} \\
+\midrule
+\textbf{Peso Médio} & 0,2178 & 0,2014 & 0,1535 & 0,1430 & 0,1161 & 0,0902 & 0,0781 \\
+\textbf{Desvio-Padrão} & 0,1502 & 0,1344 & 0,1190 & 0,0956 & 0,0922 & 0,1014 & 0,0852 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{fig_pesos_ensemble.pdf}
+    \caption{Pesos médios normalizados atribuídos pelo EA-WE a cada classificador base em comparação ao peso uniforme ($1/7$) do voto majoritário.}
+    \label{fig:pesos}
+\end{figure}
+
+\subsection{Matrizes de Confusão e Curvas ROC}
+
+Por fim, as Figuras~\ref{fig:cm} e~\ref{fig:roc} confrontam diretamente os erros de classificação e a capacidade discriminativa global no conjunto de teste. Na matriz de confusão, o \textit{Baseline} S-LR cometeu $4$ falsos negativos e $1$ falso positivo, enquanto a melhor execução do \textbf{GA-FS + EA-WE} reduziu os falsos negativos para apenas $1$ e zerou os falsos positivos ($41$ TP e $72$ TN em $114$ pacientes). Nas curvas ROC, a proposta evolucionária mantém AUC superior a $0{,}993$ de forma consistente, aproximando-se do canto superior esquerdo do plano sensibilidade versus taxa de falsos positivos.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.54\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig_matriz_confusao_comparacao.pdf}
+        \caption{Matrizes de confusão (Baseline S-LR vs. GA-FS + EA-WE).}
+        \label{fig:cm}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.44\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{fig_curvas_roc.pdf}
+        \caption{Curvas ROC no conjunto de teste.}
+        \label{fig:roc}
+    \end{subfigure}
+    \caption{Análise comparativa de erros de diagnóstico e poder discriminativo na base WBCD.}
+\end{figure}
+
+\clearpage
+
+% =============================================================================
+% SEÇÃO 6: CONCLUSÃO E REFERÊNCIAS (1 PÁGINA)
+% =============================================================================
+\section{Conclusão}
+
+Este trabalho reformulou o sistema CAD de predição de câncer de mama proposto por Laghmati et al. \cite{laghmati2024improved} sob o paradigma da Computação Evolucionária, introduzindo uma arquitetura em dois estágios composta por um Algoritmo Genético Binário para seleção de atributos (\textbf{GA-FS}) e um Algoritmo Evolucionário de representação real com auto-adaptação do passo de mutação para otimização de \textit{ensemble} ponderado e limiar de decisão (\textbf{EA-WE}).
+
+Os resultados experimentais em 30 execuções independentes sobre a base WBCD demonstraram ganhos estatisticamente significativos ($p < 0{,}05$ no teste de Wilcoxon) sobre o \textit{baseline} reproduzido em todas as sete métricas avaliadas. Em especial, o \textit{Recall} saltou de $90{,}48\%$ para $94{,}29\% \pm 2{,}47\%$ (chegando a $97{,}62\%$ na melhor execução), a acurácia subiu de $95{,}61\%$ para $97{,}11\% \pm 1{,}11\%$ e o MCC evoluiu de $0{,}9058$ para $0{,}9382 \pm 0{,}0235$. Além do ganho preditivo, a eliminação do PCA em favor de $9{,}83 \pm 1{,}98$ atributos clínicos originais restaurou a interpretabilidade médica do modelo, enquanto a auto-adaptação de $\sigma$ e o aprendizado do limiar $\theta \approx 0{,}433$ comprovaram a eficácia prática dos princípios da Computação Evolucionária em problemas reais de classificação médica. Como trabalhos futuros, sugere-se estender a avaliação para a base \textit{Mammographic Mass}, incorporar otimização multiobjetivo (como NSGA-II) para gerar diretamente a fronteira de Pareto entre \textit{Recall}, precisão e número de atributos, e integrar a otimização evolucionária dos hiperparâmetros internos dos classificadores base.
+
+\begingroup
+\footnotesize
+\setlength{\itemsep}{1pt}
+\bibliographystyle{ieeetr}
+\bibliography{referencias}
+\endgroup
+
+\end{document}
