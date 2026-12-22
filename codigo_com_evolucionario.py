@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-codigo_com_evolucionario.py - Proposta evolucionaria em dois estagios (GA-FS + EA-WE).
-
-Script autocontido sobre a base WBCD (mesmo split 80/20 e mesmos 7 modelos base
-de codigo_sem_evolucionario.py):
-  - GA-FS (ga_selecao_atributos): GA binario (L=30, N=30, G=40, torneio k=3,
-    cruzamento uniforme pc=0.80, bit-flip pm=1/30, elitismo 2, lambda_reg=0.03).
-  - EA-WE (ea_ensemble_ponderado): AE real auto-adaptativo (<w1..w7, theta, sigma>,
-    mu=20, lambda=100, G=60, torneio k=2, BLX-0.5, tau=1/sqrt(8), sigma_min=0.005,
-    selecao (mu, lambda) + 1 elitista).
-
-A semente S reproduz a execucao Run (S - 999) de resultados_artigo/gafs_eawe_runs.csv.
-
-Uso:
-    python codigo_com_evolucionario.py               # seed 1016 (Run 17)
-    python codigo_com_evolucionario.py --seed 1000   # seed 1000 (Run 1)
-"""
 
 import argparse
 import time
@@ -43,7 +26,7 @@ warnings.filterwarnings("ignore")
 try:
     from xgboost import XGBClassifier
     HAS_XGB = True
-except ImportError:  # fallback caso o xgboost não esteja instalado
+except ImportError:
     HAS_XGB = False
 
 N_FOLDS_OOF = 10
@@ -63,7 +46,6 @@ def metricas(y_true, y_pred, y_prob):
 
 
 def classificadores_base(seed):
-    """Retorna os 7 classificadores base."""
     if HAS_XGB:
         xgb = XGBClassifier(
             n_estimators=300, max_depth=6, learning_rate=0.05, subsample=0.8,
@@ -89,7 +71,7 @@ def classificadores_base(seed):
     }
 
 
-# Estagio 1: GA-FS (selecao de atributos binaria)
+# GA-FS
 def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
     rng = np.random.default_rng(seed)
     n_features = X_tr.shape[1]
@@ -100,7 +82,7 @@ def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, s
     cache = {}
 
     def fitness(ind):
-        if ind.sum() == 0:  # reparo para ||b||_1 >= 1
+        if ind.sum() == 0:  # reparo: ||b||_1 >= 1
             ind[rng.integers(0, n_features)] = 1
         key = ind.tobytes()
         if key in cache:
@@ -123,18 +105,15 @@ def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, s
     best_hist = [float(fits.max())]
 
     for _ in range(n_gen):
-        # Elitismo dos 2 melhores
         elite_idx = np.argsort(fits)[-2:]
         new_pop = [pop[i].copy() for i in elite_idx]
 
         while len(new_pop) < pop_size:
-            # Torneio k = 3
             t1 = rng.choice(pop_size, size=3, replace=False)
             p1 = pop[t1[np.argmax(fits[t1])]]
             t2 = rng.choice(pop_size, size=3, replace=False)
             p2 = pop[t2[np.argmax(fits[t2])]]
 
-            # Cruzamento uniforme (pc = 0.80)
             if rng.random() < pc:
                 mask = rng.random(n_features) < 0.5
                 c1 = np.where(mask, p1, p2)
@@ -142,7 +121,6 @@ def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, s
             else:
                 c1, c2 = p1.copy(), p2.copy()
 
-            # Mutacao bit-flip (pm = 1/30)
             c1 = np.where(rng.random(n_features) < pm, 1 - c1, c1)
             c2 = np.where(rng.random(n_features) < pm, 1 - c2, c2)
 
@@ -163,7 +141,7 @@ def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, s
     }
 
 
-# Estagio 2: EA-WE (ensemble ponderado e limiar com auto-adaptacao de sigma)
+# EA-WE
 def ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx=0.5, seed=42):
     rng = np.random.default_rng(seed)
     k = oof_mat.shape[1]
@@ -197,19 +175,17 @@ def ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx
         off_s = np.empty(lam_off)
 
         for j in range(lam_off):
-            # Torneio k = 2
             i1 = rng.choice(mu, 2, replace=False)
             p1 = i1[np.argmax(fits[i1])]
             i2 = rng.choice(mu, 2, replace=False)
             p2 = i2[np.argmax(fits[i2])]
 
-            # BLX-alpha em x; media aritmetica em sigma
             u = rng.random(dim)
             gamma = (1.0 + 2.0 * alpha_blx) * u - alpha_blx
             cx = (1.0 - gamma) * pop_x[p1] + gamma * pop_x[p2]
             cs = 0.5 * (pop_s[p1] + pop_s[p2])
 
-            # Mutacao: sigma primeiro (log-normal), depois x (gaussiana)
+            # sigma mutado antes de x
             cs = max(sigma_min, cs * np.exp(tau * rng.normal(0.0, 1.0)))
             cx = reparar(cx + cs * rng.normal(0.0, 1.0, size=dim))
 
@@ -218,7 +194,6 @@ def ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx
 
         off_fits = np.array([fitness(x) for x in off_x])
 
-        # Selecao (mu, lambda) + 1 elitista
         best_old = int(np.argmax(fits))
         top_idx = np.argsort(off_fits)[-(mu - 1):]
         pop_x = np.vstack([pop_x[best_old], off_x[top_idx]])
@@ -251,7 +226,6 @@ def main():
     print(f" seed = {seed}  (equivale a Run {seed - 999} de resultados_artigo/gafs_eawe_runs.csv)")
     print("=" * 78)
 
-    # Split 80/20 estratificado
     raw = load_breast_cancer()
     nomes = list(raw.feature_names)
     X = pd.DataFrame(raw.data, columns=nomes)
@@ -260,12 +234,10 @@ def main():
     print(f"Treino: {len(y_tr)} amostras | Teste: {len(y_te)} amostras "
           f"({int(y_te.sum())} malignos) | Atributos: {X.shape[1]}")
 
-    # Padronizacao dos 30 atributos (sem filtro de correlacao e sem PCA)
     scaler = StandardScaler()
     X_tr_s = scaler.fit_transform(X_tr)
     X_te_s = scaler.transform(X_te)
 
-    # Estagio 1: GA-FS
     print("\n>>> [AE 1] GA-FS: GA binário 30 bits | pop=30 | 40 ger. | torneio k=3 | "
           "uniforme pc=0.80 | bit-flip pm=1/30 | elitismo 2")
     ga = ga_selecao_atributos(X_tr_s, y_tr, pop_size=30, n_gen=40, seed=seed)
@@ -276,7 +248,6 @@ def main():
     for i in cols:
         print(f"      [{i:2d}] {nomes[i]}")
 
-    # 7 classificadores base sobre os atributos selecionados
     modelos = classificadores_base(seed)
     cv = StratifiedKFold(n_splits=N_FOLDS_OOF, shuffle=True, random_state=seed)
     oof_list, te_list = [], []
@@ -286,7 +257,6 @@ def main():
         te_list.append(clf.predict_proba(X_te_s[:, cols])[:, 1])
     oof_mat, te_mat = np.column_stack(oof_list), np.column_stack(te_list)
 
-    # Estagio 2: EA-WE
     print("\n>>> [AE 2] EA-WE: AE real auto-adaptativo <w1..w7, theta, sigma> | (mu, lambda) = (20, 100) + 1 "
           "elitista | 60 ger. | BLX-0.5")
     ea = ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, seed=seed)
@@ -298,7 +268,6 @@ def main():
         print(f"      {nome:<9s} w = {wi:.4f}  {'#' * int(round(wi * 50))}")
     print(f"    Limiar aprendido: theta = {theta:.4f}   (pipeline clássico: 0.50 fixo)")
 
-    # Avaliação final no conjunto de teste
     prob = te_mat @ w
     pred = (prob >= theta).astype(int)
     m = metricas(y_te, pred, prob)

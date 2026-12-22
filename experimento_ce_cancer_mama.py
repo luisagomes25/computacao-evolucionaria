@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Experimento Completo: Sistema CAD Evolucionário para Predição de Câncer de Mama
-Reescrita evolucionária baseada em Laghmati et al. (2024) usando:
-  - Estágio 1 (GA-FS): Algoritmo Genético Binário para Seleção de Atributos (sem PCA)
-  - Estágio 2 (EA-WE): Algoritmo Evolucionário Real Auto-adaptativo para Ensemble Ponderado + Limiar
-"""
 
 import argparse
 import os
@@ -172,6 +166,7 @@ def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
     }
 
 
+# GA-FS
 def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
     rng = np.random.default_rng(seed)
     n_features = X_tr.shape[1]
@@ -261,6 +256,7 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
     }
 
 
+# EA-WE
 def run_ea_we(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx=0.5, seed=42):
     rng = np.random.default_rng(seed)
     k = oof_mat.shape[1]
@@ -360,7 +356,6 @@ def generate_plots_and_latex(
         "figure.dpi": 150,
     })
 
-    # Gráfico 1: Convergência GA-FS + Entropia
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.0))
     gens_ga = np.arange(len(ga_best_curves[0]))
     mb = np.mean(ga_best_curves, axis=0)
@@ -386,7 +381,6 @@ def generate_plots_and_latex(
     ax2.legend()
     save_fig(fig, out_dir, "fig_convergencia_gafs")
 
-    # Gráfico 2: Convergência EA-WE + Auto-adaptação de sigma
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.0))
     gens_ea = np.arange(len(ea_best_curves[0]))
     eb = np.mean(ea_best_curves, axis=0)
@@ -410,7 +404,6 @@ def generate_plots_and_latex(
     ax2.legend()
     save_fig(fig, out_dir, "fig_convergencia_eawe_sigma")
 
-    # Gráfico 3: Frequência de Seleção de Atributos Clínicos
     n_runs = len(df_proposed)
     pct_freq = (feat_freq / n_runs) * 100.0
     top_idx = np.argsort(-pct_freq)[:12]
@@ -433,7 +426,6 @@ def generate_plots_and_latex(
     ax.grid(axis="x", alpha=0.25)
     save_fig(fig, out_dir, "fig_atributos_frequencia")
 
-    # Gráfico 4: Pesos Aprendidos pelo EA-WE
     w_mean = np.mean(all_weights, axis=0)
     w_std = np.std(all_weights, axis=0)
     fig, ax = plt.subplots(figsize=(7.5, 4.0))
@@ -448,7 +440,6 @@ def generate_plots_and_latex(
     ax.grid(axis="y", alpha=0.25)
     save_fig(fig, out_dir, "fig_pesos_ensemble")
 
-    # Gráfico 5: Matrizes de Confusão
     cm_base = confusion_matrix(y_test, baseline_res["slr_pred"])
     cm_prop = confusion_matrix(y_test, best_run_data["ens_pred"])
     fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.8))
@@ -469,7 +460,6 @@ def generate_plots_and_latex(
                 ax.text(j, i, f"{labels[i][j]}\n{cm[i, j]}", ha="center", va="center", color=color, fontweight="bold")
     save_fig(fig, out_dir, "fig_matriz_confusao_comparacao")
 
-    # Gráfico 6: Curvas ROC
     fig, ax = plt.subplots(figsize=(6.8, 5.2))
     fpr_b, tpr_b, _ = roc_curve(y_test, baseline_res["slr_prob"])
     auc_b = roc_auc_score(y_test, baseline_res["slr_prob"])
@@ -493,7 +483,6 @@ def generate_plots_and_latex(
     ax.grid(alpha=0.25)
     save_fig(fig, out_dir, "fig_curvas_roc")
 
-    # Gráfico 7: Boxplot Comparativo
     fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.8))
     for ax, metric, ylabel in [
         (axes[0], "Recall", "Recall (%)"),
@@ -515,7 +504,6 @@ def generate_plots_and_latex(
         ax.grid(axis="y", alpha=0.25)
     save_fig(fig, out_dir, "fig_boxplot_metricas")
 
-    # Tabelas em LaTeX
     def fmt_row(label, df_m, is_single=False):
         if is_single:
             return (

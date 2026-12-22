@@ -17,17 +17,20 @@
 \usepackage{float}
 \usepackage{caption}
 \usepackage{subcaption}
-\usepackage{hyperref}
-\hypersetup{hidelinks}
+\usepackage[unicode]{hyperref}
+\hypersetup{
+    hidelinks,
+    pdfauthor={Luís Felipe de Arruda Gomes, Vinícius Rodrigues Santana},
+    pdftitle={Otimização Evolucionária em Dois Estágios para Diagnóstico Auxiliado por Computador do Câncer de Mama}
+}
 \usepackage{cite}
 
 \title{\textbf{Otimização Evolucionária em Dois Estágios para Diagnóstico Auxiliado por Computador do Câncer de Mama: Seleção de Atributos Binária e Combinação Ponderada Auto-Adaptativa}}
 
 \author{
-  Luís Felipe de Arruda Gomes\\
+  Luís Felipe de Arruda Gomes, Vinícius Rodrigues Santana\\
   \small Unidade Acadêmica de Belo Jardim (UABJ) -- Universidade Federal Rural de Pernambuco (UFRPE)\\
-  \small Disciplina: Computação Evolucionária -- Prof. Ygor Amaral B. L. de Sena\\
-  \small \texttt{luis.gomes@ufrpe.br}
+  \small Disciplina: Computação Evolucionária -- Prof. Ygor Amaral B. L. de Sena
 }
 
 \date{Dezembro de 2026}
@@ -223,7 +226,7 @@ Para uma comparação controlada com o artigo original \cite{laghmati2024improve
 
 O estudo de ablação compara cinco configurações. O \textbf{Baseline MV} e o \textbf{Baseline S-LR} reproduzem o pipeline de Laghmati et al. \cite{laghmati2024improved} (Corr $> 0{,}7$ + PCA) com voto majoritário e com \textit{stacking} por regressão logística, respectivamente; o S-LR é o melhor modelo do artigo original. O \textbf{GA-FS + MV} isola o ganho do Estágio 1, mantendo o voto uniforme. O \textbf{GA-FS + S-LR} combina a seleção evolucionária com o meta-modelo original. O \textbf{GA-FS + EA-WE} é a proposta completa, com os dois estágios evolucionários. No MV, cada classificador vota com sua predição binária no limiar $0{,}50$ e vence a classe majoritária; no S-LR, uma regressão logística é treinada sobre as probabilidades \textit{out-of-fold} dos sete modelos.
 
-Como os algoritmos evolucionários são estocásticos, cada configuração baseada em CE foi executada \textbf{30 vezes de forma independente} (sementes de $1000$ a $1029$), e são reportados média e desvio-padrão amostral. Na execução $r$, a semente $1000 + r$ controla o GA-FS, o EA-WE, as partições da validação cruzada e os classificadores base, enquanto a partição treino/teste é a mesma em todas as execuções; assim, a variação observada vem apenas da parte estocástica da proposta. Os baselines são determinísticos e têm um único resultado. A significância dos ganhos sobre o \textit{Baseline} S-LR foi verificada pelo \textbf{teste unilateral de postos sinalizados de Wilcoxon} ($\alpha = 0{,}05$), aplicado às diferenças entre as 30 execuções e o valor do baseline.
+Como os algoritmos evolucionários são estocásticos, cada configuração baseada em CE foi executada \textbf{30 vezes de forma independente} (sementes de $1000$ a $1029$), reportando-se média e desvio-padrão amostral. Na execução $r$, a semente $1000 + r$ fixa o GA-FS, o EA-WE, a validação cruzada interna e os classificadores base, enquanto a divisão treino/teste ($80:20$, semente $42$) é idêntica em todos os experimentos. Essa escolha garante reprodutibilidade e isola a variabilidade dos algoritmos evolucionários, mas impõe uma cautela estatística: os resultados referem-se a uma única partição de teste de 114 pacientes, e o \textbf{teste unilateral de postos sinalizados de Wilcoxon} ($\alpha = 0{,}05$) compara as 30 execuções estocásticas contra o valor único do \textit{Baseline} S-LR determinístico.
 
 \subsection{Métricas de Avaliação}
 
@@ -389,7 +392,7 @@ As Figuras~\ref{fig:cm} e~\ref{fig:roc} comparam os erros de classificação e a
 
 Este trabalho reformulou o sistema CAD de Laghmati et al. \cite{laghmati2024improved} com dois algoritmos evolucionários: um Algoritmo Genético binário para seleção de atributos (\textbf{GA-FS}) e um Algoritmo Evolucionário real com auto-adaptação do passo de mutação para ponderar o \textit{ensemble} e ajustar o limiar de decisão (\textbf{EA-WE}).
 
-Em 30 execuções independentes na base WBCD, a proposta teve ganho estatisticamente significativo sobre o \textit{baseline} reproduzido nas sete métricas avaliadas ($p < 0{,}05$, teste de Wilcoxon). O \textit{Recall} passou de $90{,}48\%$ para $94{,}29\% \pm 2{,}47\%$ ($97{,}62\%$ na melhor execução), a acurácia de $95{,}61\%$ para $97{,}11\% \pm 1{,}11\%$ e o MCC de $0{,}9058$ para $0{,}9382 \pm 0{,}0235$. A remoção do PCA, com uso de $9{,}83 \pm 1{,}98$ atributos clínicos originais, torna o modelo auditável, e a queda de $\sigma$ ao longo da evolução e o limiar aprendido ($\theta \approx 0{,}433$) mostram a auto-adaptação funcionando na prática. Como trabalhos futuros, pretende-se avaliar a base \textit{Mammographic Mass}, usar otimização multiobjetivo (como NSGA-II) para obter a fronteira de Pareto entre \textit{Recall}, precisão e número de atributos, e otimizar também os hiperparâmetros dos classificadores base.
+Em 30 execuções independentes na base WBCD, a proposta teve ganho estatisticamente significativo sobre o \textit{baseline} reproduzido nas sete métricas avaliadas ($p < 0{,}05$, teste de Wilcoxon). O \textit{Recall} passou de $90{,}48\%$ para $94{,}29\% \pm 2{,}47\%$ ($97{,}62\%$ na melhor execução), a acurácia de $95{,}61\%$ para $97{,}11\% \pm 1{,}11\%$ e o MCC de $0{,}9058$ para $0{,}9382 \pm 0{,}0235$. A remoção do PCA, com uso de $9{,}83 \pm 1{,}98$ atributos clínicos originais, torna o modelo auditável, e a queda de $\sigma$ ao longo da evolução e o limiar aprendido ($\theta \approx 0{,}433$) mostram a auto-adaptação funcionando na prática. Como limitações, os resultados referem-se a uma única base ($569$ amostras) e a uma única partição de teste, com hiperparâmetros fixos nos classificadores base e avaliação \textit{wrapper} via LDA. Como trabalhos futuros, pretende-se validar o método com validação cruzada aninhada externa e em outras bases, como a \textit{Mammographic Mass}, empregar otimização multiobjetivo (como NSGA-II) para obter a fronteira de Pareto entre \textit{Recall}, precisão e número de atributos, e otimizar também os hiperparâmetros dos classificadores base.
 
 \begingroup
 \footnotesize

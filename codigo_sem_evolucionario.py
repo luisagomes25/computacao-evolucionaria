@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-codigo_sem_evolucionario.py - Pipeline classico de Laghmati et al. (2024) na WBCD.
-
-Script autocontido (sem algoritmos evolucionarios):
-  1. Split 80/20 estratificado (random_state=42);
-  2. Filtro de correlacao de Pearson |r| > 0.70 ajustado no treino;
-  3. StandardScaler + PCA retendo 95% da variancia;
-  4. Sete classificadores base (RF, XGBoost, AdaBoost, DT, SVM, k-NN, MLP);
-  5. Ensembles MV (peso 1/7) e S-LR (stacking OOF 10-fold) com limiar fixo 0.50.
-
-Uso:
-    python codigo_sem_evolucionario.py
-"""
 
 import time
 import warnings
@@ -39,7 +26,7 @@ warnings.filterwarnings("ignore")
 try:
     from xgboost import XGBClassifier
     HAS_XGB = True
-except ImportError:  # fallback caso o xgboost não esteja instalado
+except ImportError:
     HAS_XGB = False
 
 SEED = 42
@@ -63,7 +50,6 @@ def metricas(y_true, y_pred, y_prob):
 
 
 def classificadores_base(seed=SEED):
-    """Retorna os 7 classificadores base."""
     if HAS_XGB:
         xgb = XGBClassifier(
             n_estimators=300, max_depth=6, learning_rate=0.05, subsample=0.8,
@@ -96,7 +82,6 @@ def main():
     print(" Corr |r| > 0.70  ->  PCA 95%  ->  7 classificadores  ->  MV / S-LR (theta = 0.50)")
     print("=" * 78)
 
-    # Divisao 80/20 estratificada
     raw = load_breast_cancer()
     X = pd.DataFrame(raw.data, columns=raw.feature_names)
     y = (1 - raw.target).astype(int)  # 1 = Maligno, 0 = Benigno
@@ -104,14 +89,12 @@ def main():
     print(f"Treino: {len(y_tr)} amostras | Teste: {len(y_te)} amostras "
           f"({int(y_te.sum())} malignos) | Atributos: {X.shape[1]}")
 
-    # Filtro de correlacao |r| > 0.70 calculado no treino
     corr = X_tr.apply(lambda col: abs(np.corrcoef(col, y_tr)[0, 1]))
     atributos = corr[corr > CORR_MIN].index.tolist()
     print(f"\n[Filtro de correlação] {len(atributos)} atributos com |r| > {CORR_MIN}:")
     for a in atributos:
         print(f"  - {a:<22s} |r| = {corr[a]:.3f}")
 
-    # Padronizacao e PCA (95% da variancia)
     scaler = StandardScaler()
     X_tr_s = scaler.fit_transform(X_tr[atributos])
     X_te_s = scaler.transform(X_te[atributos])
@@ -121,7 +104,6 @@ def main():
     print(f"[PCA] {X_tr_p.shape[1]} componentes principais retêm "
           f"{pca.explained_variance_ratio_.sum() * 100:.2f}% da variância")
 
-    # Treino dos 7 classificadores base e probabilidades OOF
     cv = StratifiedKFold(n_splits=N_FOLDS, shuffle=True, random_state=SEED)
     modelos = classificadores_base()
     oof, prob_te, pred_te, linhas = {}, {}, {}, []
@@ -132,12 +114,10 @@ def main():
         pred_te[nome] = (prob_te[nome] >= LIMIAR_FIXO).astype(int)
         linhas.append({"Modelo": nome, **metricas(y_te, pred_te[nome], prob_te[nome])})
 
-    # Voto majoritario (peso 1/7, limiar 0.50)
     mv_pred = (np.mean(list(pred_te.values()), axis=0) >= LIMIAR_FIXO).astype(int)
     mv_prob = np.mean(list(prob_te.values()), axis=0)
     linhas.append({"Modelo": "MV (1/7, θ=0.50)", **metricas(y_te, mv_pred, mv_prob)})
 
-    # Stacking com regressao logistica (limiar 0.50)
     meta_tr = np.column_stack([oof[k] for k in modelos])
     meta_te = np.column_stack([prob_te[k] for k in modelos])
     slr = LogisticRegression(random_state=SEED, max_iter=500).fit(meta_tr, y_tr)

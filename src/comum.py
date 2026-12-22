@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-src/comum.py - Funcoes comuns aos scripts de src/.
-
-Carregamento da base WBCD, divisao estratificada 80/20 (random_state=42),
-instanciamento dos 7 classificadores base, geracao de probabilidades OOF
-e calculo das metricas de classificacao.
-"""
 
 import warnings
 
@@ -29,12 +22,11 @@ warnings.filterwarnings("ignore")
 try:
     from xgboost import XGBClassifier
     HAS_XGB = True
-except ImportError:  # fallback caso o xgboost não esteja instalado
+except ImportError:
     HAS_XGB = False
 
 
 def compute_metrics(y_true, y_pred, y_prob=None):
-    """Métricas de avaliação (Recall, Acurácia, Precisão e Jaccard em %)."""
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
     auc = roc_auc_score(y_true, y_prob) if y_prob is not None else roc_auc_score(y_true, y_pred)
     return {
@@ -50,20 +42,17 @@ def compute_metrics(y_true, y_pred, y_prob=None):
 
 
 def load_wbcd():
-    """Carrega a Wisconsin Breast Cancer Diagnostic (WBCD) do scikit-learn."""
     raw = load_breast_cancer()
     X = pd.DataFrame(raw.data, columns=raw.feature_names)
-    y = (1 - raw.target).astype(int)  # 1 = Maligno (212), 0 = Benigno (357)
+    y = (1 - raw.target).astype(int)  # 1 = Maligno, 0 = Benigno
     return X, y, list(raw.feature_names)
 
 
 def dividir_treino_teste(X, y):
-    """Split estratificado 80/20 (random_state=42), idêntico ao experimento completo."""
     return train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)
 
 
 def get_base_models(seed=42, fast=False):
-    """Os 7 classificadores base usados tanto no baseline quanto na proposta."""
     n_est = 60 if fast else 150
     mlp_iter = 200 if fast else 500
     if HAS_XGB:
@@ -111,13 +100,6 @@ def get_base_models(seed=42, fast=False):
 
 
 def gerar_oof_e_teste(X_tr, y_tr, X_te, seed=42, fast=False):
-    """
-    Treina os 7 modelos base e devolve:
-      oof_mat  (n_treino x 7): probabilidades out-of-fold (validação cruzada
-                               estratificada), sem vazamento do teste;
-      test_mat (n_teste  x 7): probabilidades no conjunto de teste;
-      model_names: nomes dos modelos na ordem das colunas.
-    """
     models = get_base_models(seed=seed, fast=fast)
     cv = StratifiedKFold(n_splits=5 if fast else 10, shuffle=True, random_state=seed)
     oof_list, test_list = [], []
@@ -129,7 +111,6 @@ def gerar_oof_e_teste(X_tr, y_tr, X_te, seed=42, fast=False):
 
 
 def imprimir_metricas(titulo, m):
-    """Impressão padronizada de um dicionário de métricas."""
     print(f"\n{titulo}")
     print(f"  Matriz de confusão: TP={m['TP']}  FP={m['FP']}  TN={m['TN']}  FN={m['FN']}")
     print(

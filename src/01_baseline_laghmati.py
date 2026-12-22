@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-src/01_baseline_laghmati.py - Reproducao do baseline de Laghmati et al. (2024).
-
-Executa filtro de correlacao (|r| > 0.70), padronizacao, PCA (95% da variancia),
-7 classificadores base e ensembles MV e S-LR com limiar fixo 0.50.
-
-Uso:
-    python src/01_baseline_laghmati.py
-    python src/01_baseline_laghmati.py --fast
-"""
 
 import argparse
 import time
@@ -25,7 +15,6 @@ from comum import HAS_XGB, compute_metrics, dividir_treino_teste, get_base_model
 
 
 def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
-    # Filtro de correlacao de Pearson |r| > 0.70 no treino
     corr = X_train.apply(lambda col: abs(np.corrcoef(col, y_train)[0, 1]))
     selected_feats = corr[corr > 0.70].index.tolist()
 
@@ -33,12 +22,10 @@ def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
     X_tr_s = scaler.fit_transform(X_train[selected_feats])
     X_te_s = scaler.transform(X_test[selected_feats])
 
-    # PCA retendo 95% da variancia
     pca = PCA(n_components=0.95, random_state=seed)
     X_tr_pca = pca.fit_transform(X_tr_s)
     X_te_pca = pca.transform(X_te_s)
 
-    # 7 classificadores base e probabilidades OOF
     n_splits = 5 if fast else 10
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     models = get_base_models(seed=seed, fast=fast)
@@ -60,14 +47,12 @@ def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
         m["Model"] = name
         rows.append(m)
 
-    # Voto majoritario (limiar 0.50)
     mv_pred = (np.mean(list(test_preds.values()), axis=0) >= 0.5).astype(int)
     mv_prob = np.mean(list(test_probs.values()), axis=0)
     m_mv = compute_metrics(y_test, mv_pred, mv_prob)
     m_mv["Model"] = "MV (Baseline)"
     rows.append(m_mv)
 
-    # Stacking com regressao logistica (limiar 0.50)
     meta_tr = np.column_stack([oof_probs[k] for k in models])
     meta_te = np.column_stack([test_probs[k] for k in models])
     slr = LogisticRegression(random_state=seed, max_iter=500).fit(meta_tr, y_train)

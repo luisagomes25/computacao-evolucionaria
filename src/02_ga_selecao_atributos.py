@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-src/02_ga_selecao_atributos.py - Estagio 1: GA-FS (selecao de atributos binaria).
-
-GA binario (L=30, N=30, G=40, torneio k=3, cruzamento uniforme pc=0.80,
-bit-flip pm=1/30, elitismo 2) com fitness 0.5*Recall + 0.5*F1 - 0.03*(||b||_1/30)
-avaliada via LDA em CV estratificada 5-fold sobre o treino, com cache.
-
-Uso:
-    python src/02_ga_selecao_atributos.py
-    python src/02_ga_selecao_atributos.py --seed 1016
-    python src/02_ga_selecao_atributos.py --fast
-"""
 
 import argparse
 import time
@@ -25,18 +13,18 @@ from sklearn.preprocessing import StandardScaler
 from comum import dividir_treino_teste, load_wbcd
 
 
+# GA-FS
 def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
     rng = np.random.default_rng(seed)
     n_features = X_tr.shape[1]
-    pm = 1.0 / n_features                     # mutação bit-flip: pm = 1/30
+    pm = 1.0 / n_features
 
     cv_inner = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
     splits = list(cv_inner.split(X_tr, y_tr))
     cache = {}
 
     def evaluate(ind):
-        # Reparo: um cromossomo sem nenhum atributo recebe 1 bit aleatório ligado
-        if ind.sum() == 0:
+        if ind.sum() == 0:  # reparo: ||b||_1 >= 1
             ind[rng.integers(0, n_features)] = 1
         key = ind.tobytes()
         if key in cache:
@@ -50,7 +38,7 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
             preds[va_i] = clf.predict(X_sub[va_i])
         rec = recall_score(y_tr, preds, zero_division=0)
         f1 = f1_score(y_tr, preds, zero_division=0)
-        fit = 0.50 * rec + 0.50 * f1 - lam * (len(cols) / n_features)   # função de fitness
+        fit = 0.50 * rec + 0.50 * f1 - lam * (len(cols) / n_features)
         cache[key] = fit
         return fit
 
@@ -61,7 +49,6 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
         entropy = float(np.mean(-(p1 * np.log2(p1) + (1 - p1) * np.log2(1 - p1))))
         return unique_cnt, entropy
 
-    # Inicialização aleatória uniforme (P(bit=1) = 0.5)
     pop = (rng.random((pop_size, n_features)) < 0.5).astype(int)
     fits = np.array([evaluate(ind) for ind in pop])
 
@@ -71,18 +58,16 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
     unique_hist = [u0]
     entropy_hist = [e0]
 
-    for _ in range(n_gen):                    # critério de parada: n_gen gerações
-        elite_idx = np.argsort(fits)[-2:]     # elitismo: 2 melhores sobrevivem
+    for _ in range(n_gen):
+        elite_idx = np.argsort(fits)[-2:]
         new_pop = [pop[i].copy() for i in elite_idx]
 
         while len(new_pop) < pop_size:
-            # Seleção de pais por torneio (k = 3)
             t1 = rng.choice(pop_size, size=3, replace=False)
             p1 = pop[t1[np.argmax(fits[t1])]]
             t2 = rng.choice(pop_size, size=3, replace=False)
             p2 = pop[t2[np.argmax(fits[t2])]]
 
-            # Cruzamento uniforme com probabilidade pc
             if rng.random() < pc:
                 mask = rng.random(n_features) < 0.5
                 c1 = np.where(mask, p1, p2)
@@ -90,7 +75,6 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
             else:
                 c1, c2 = p1.copy(), p2.copy()
 
-            # Mutação bit-flip com probabilidade pm por gene
             c1 = np.where(rng.random(n_features) < pm, 1 - c1, c1)
             c2 = np.where(rng.random(n_features) < pm, 1 - c2, c2)
 
@@ -120,7 +104,6 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
 
 
 def preparar_dados():
-    """WBCD + split 80/20 + padronização com os 30 atributos (sem filtro e sem PCA)."""
     X, y, feature_names = load_wbcd()
     X_train, X_test, y_train, y_test = dividir_treino_teste(X, y)
     scaler = StandardScaler()

@@ -2,7 +2,7 @@
 
 Reescrita evolucionária do pipeline de Laghmati et al. (2024) usando dois algoritmos evolucionários (GA-FS e EA-WE).
 
-- **Autor:** Luís Felipe de Arruda Gomes
+- **Autores:** Luís Felipe de Arruda Gomes, Vinícius Rodrigues Santana
 - **Disciplina:** Computação Evolucionária (Prof. Ygor Amaral B. L. de Sena)
 - **Instituição:** UABJ/UFRPE
 - **Base:** Wisconsin Breast Cancer Diagnostic (WBCD), 569 amostras, 30 atributos numéricos, 212 malignos e 357 benignos
