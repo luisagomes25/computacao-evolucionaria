@@ -1,39 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-src/02_ga_selecao_atributos.py — Estágio 1: GA-FS (Algoritmo Genético Binário)
-==============================================================================
+src/02_ga_selecao_atributos.py - Estagio 1: GA-FS (selecao de atributos binaria).
 
-PAPEL
------
-Seleciona automaticamente um subconjunto de atributos clínicos da WBCD por meio
-de um Algoritmo Genético binário canônico. Função principal: run_ga_fs().
+GA binario (L=30, N=30, G=40, torneio k=3, cruzamento uniforme pc=0.80,
+bit-flip pm=1/30, elitismo 2) com fitness 0.5*Recall + 0.5*F1 - 0.03*(||b||_1/30)
+avaliada via LDA em CV estratificada 5-fold sobre o treino, com cache.
 
-  * Representação : cromossomo binário de 30 bits (bit i = 1 -> atributo i usado);
-  * Inicialização : aleatória uniforme, P(bit = 1) = 0.5, população de 30;
-  * Fitness       : 0.50*Recall + 0.50*F1 - 0.03*(n_atributos/30), medido com
-                    LDA em validação cruzada estratificada 5-fold SOMENTE no treino
-                    (com cache de indivíduos já avaliados);
-  * Seleção pais  : torneio com k = 3;
-  * Cruzamento    : uniforme, pc = 0.80;
-  * Mutação       : bit-flip, pm = 1/30 (um bit por indivíduo, em média);
-  * Sobreviventes : geracional com elitismo dos 2 melhores;
-  * Parada        : 40 gerações.
-
-DIFERENÇA EM RELAÇÃO AO ARTIGO ORIGINAL
----------------------------------------
-Laghmati et al. (2024) usam um filtro univariado (|Corr| > 0.7) seguido de PCA
-(95% da variância), que (i) ignora interações entre atributos e (ii) projeta os
-dados em componentes sem significado clínico. Aqui o GA-FS substitui AMBOS:
-a seleção é multivariada, guiada por Recall/F1 (sensível ao câncer maligno),
-penaliza subconjuntos grandes e mantém os atributos ORIGINAIS (interpretáveis),
-sem PCA. Compare com run_baseline() em src/01_baseline_laghmati.py.
-
-USO
----
-    python src/02_ga_selecao_atributos.py               # seed 1000 (= execução 1 do artigo)
-    python src/02_ga_selecao_atributos.py --seed 1016   # seed 1000 + r (execução r+1)
-    python src/02_ga_selecao_atributos.py --fast        # população 20, 20 gerações
+Uso:
+    python src/02_ga_selecao_atributos.py
+    python src/02_ga_selecao_atributos.py --seed 1016
+    python src/02_ga_selecao_atributos.py --fast
 """
 
 import argparse
@@ -153,9 +130,9 @@ def preparar_dados():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Estágio 1 — GA-FS: Algoritmo Genético Binário para seleção de atributos")
-    parser.add_argument("--seed", type=int, default=1000, help="Semente (o experimento usa 1000 + r, r = 0..29)")
-    parser.add_argument("--fast", action="store_true", help="Modo rápido (população 20, 20 gerações)")
+    parser = argparse.ArgumentParser(description="Estagio 1 - GA-FS: selecao de atributos binaria")
+    parser.add_argument("--seed", type=int, default=1000, help="Semente (1000 + r, r = 0..29)")
+    parser.add_argument("--fast", action="store_true", help="Modo rapido (pop=20, 20 geracoes)")
     args = parser.parse_args()
 
     pop_ga = 20 if args.fast else 30
@@ -163,7 +140,7 @@ def main():
 
     t0 = time.time()
     print("=" * 72)
-    print(f"Estágio 1 — GA-FS | população={pop_ga} | gerações={gen_ga} | torneio k=3 | "
+    print(f"Estagio 1 - GA-FS | pop={pop_ga} | geracoes={gen_ga} | torneio k=3 | "
           f"pc=0.80 | pm=1/30 | elitismo=2 | seed={args.seed}")
     print("=" * 72)
 

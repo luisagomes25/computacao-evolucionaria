@@ -1,38 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-codigo_com_evolucionario.py — Proposta COM Computação Evolucionária (GA-FS + EA-WE)
-==================================================================================
+codigo_com_evolucionario.py - Proposta evolucionaria em dois estagios (GA-FS + EA-WE).
 
->>> ESTE SCRIPT CONTÉM DOIS ALGORITMOS EVOLUCIONÁRIOS (marcados com ##### no código). <<<
+Script autocontido sobre a base WBCD (mesmo split 80/20 e mesmos 7 modelos base
+de codigo_sem_evolucionario.py):
+  - GA-FS (ga_selecao_atributos): GA binario (L=30, N=30, G=40, torneio k=3,
+    cruzamento uniforme pc=0.80, bit-flip pm=1/30, elitismo 2, lambda_reg=0.03).
+  - EA-WE (ea_ensemble_ponderado): AE real auto-adaptativo (<w1..w7, theta, sigma>,
+    mu=20, lambda=100, G=60, torneio k=2, BLX-0.5, tau=1/sqrt(8), sigma_min=0.005,
+    selecao (mu, lambda) + 1 elitista).
 
-Usado como "DEPOIS" na comparação com codigo_sem_evolucionario.py. Mesma base
-WBCD, mesma divisão 80/20 estratificada (random_state=42) e mesmos 7
-classificadores base (RF, XGBoost, AdaBoost, DT, SVM, k-NN, MLP). O que muda:
+A semente S reproduz a execucao Run (S - 999) de resultados_artigo/gafs_eawe_runs.csv.
 
-  ALGORITMO EVOLUCIONÁRIO 1 — GA-FS  (função ga_selecao_atributos)
-    Substitui o "filtro |r| > 0.70 + PCA 95%" do artigo original.
-    GA binário de 30 bits | pop = 30 | 40 gerações | torneio k = 3 |
-    cruzamento uniforme pc = 0.80 | mutação bit-flip pm = 1/30 | elitismo 2 |
-    fitness = 0.5*Recall + 0.5*F1 - 0.03*(n_atributos/30), LDA em CV 5-fold.
-    Sem PCA: o modelo usa os atributos clínicos originais.
-
-  ALGORITMO EVOLUCIONÁRIO 2 — EA-WE  (função ea_ensemble_ponderado)
-    Substitui o "Voto Majoritário 1/7 / Stacking S-LR com theta = 0.50 fixo".
-    AE real auto-adaptativo | cromossomo <w1..w7, theta, sigma> | mu = 20 |
-    lambda = 100 | 60 gerações | torneio k = 2 | BLX-alpha = 0.5 |
-    mutação log-normal em sigma (tau = 1/sqrt(8)) + gaussiana em x |
-    seleção (mu, lambda) + 1 elitista |
-    fitness = 0.4*Recall + 0.4*F1 + 0.2*MCC sobre probabilidades OOF (10-fold).
-
-Script AUTOCONTIDO: não depende de src/ nem de experimento_ce_cancer_mama.py.
-O código é idêntico ao do experimento completo; a semente S reproduz a execução
-"Run (S - 999)" de resultados_artigo/gafs_eawe_runs.csv.
-
-USO
----
-    python codigo_com_evolucionario.py               # seed 1016 = Run 17 do experimento
-    python codigo_com_evolucionario.py --seed 1000   # seed 1000 = Run 1
+Uso:
+    python codigo_com_evolucionario.py               # seed 1016 (Run 17)
+    python codigo_com_evolucionario.py --seed 1000   # seed 1000 (Run 1)
 """
 
 import argparse
@@ -63,12 +46,9 @@ try:
 except ImportError:  # fallback caso o xgboost não esteja instalado
     HAS_XGB = False
 
-N_FOLDS_OOF = 10            # CV estratificada para as probabilidades OOF usadas pelo EA-WE
+N_FOLDS_OOF = 10
 
 
-# ---------------------------------------------------------------------------
-# Utilitários (parte NÃO evolucionária, igual ao pipeline clássico)
-# ---------------------------------------------------------------------------
 def metricas(y_true, y_pred, y_prob):
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
     return {
@@ -83,7 +63,7 @@ def metricas(y_true, y_pred, y_prob):
 
 
 def classificadores_base(seed):
-    """Os mesmos 7 classificadores base de Laghmati et al. (2024)."""
+    """Retorna os 7 classificadores base."""
     if HAS_XGB:
         xgb = XGBClassifier(
             n_estimators=300, max_depth=6, learning_rate=0.05, subsample=0.8,
@@ -109,26 +89,18 @@ def classificadores_base(seed):
     }
 
 
-# ###########################################################################
-# ###########################################################################
-# ##                                                                       ##
-# ##   ALGORITMO EVOLUCIONÁRIO 1 — GA-FS: Algoritmo Genético Binário       ##
-# ##   para Seleção de Atributos (substitui "Corr > 0.7 + PCA 95%")        ##
-# ##                                                                       ##
-# ###########################################################################
-# ###########################################################################
+# Estagio 1: GA-FS (selecao de atributos binaria)
 def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
     rng = np.random.default_rng(seed)
-    n_features = X_tr.shape[1]                # 30 bits (um por atributo clínico)
-    pm = 1.0 / n_features                     # mutação bit-flip: pm = 1/30
+    n_features = X_tr.shape[1]
+    pm = 1.0 / n_features
 
     cv_inner = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
     splits = list(cv_inner.split(X_tr, y_tr))
     cache = {}
 
-    # --- FUNÇÃO DE FITNESS: 0.5*Recall + 0.5*F1 - 0.03*(n/30), LDA em CV 5-fold ---
     def fitness(ind):
-        if ind.sum() == 0:                    # reparo: pelo menos 1 atributo
+        if ind.sum() == 0:  # reparo para ||b||_1 >= 1
             ind[rng.integers(0, n_features)] = 1
         key = ind.tobytes()
         if key in cache:
@@ -146,25 +118,23 @@ def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, s
         cache[key] = fit
         return fit
 
-    # --- INICIALIZAÇÃO: população aleatória uniforme, P(bit = 1) = 0.5 ---
     pop = (rng.random((pop_size, n_features)) < 0.5).astype(int)
     fits = np.array([fitness(ind) for ind in pop])
     best_hist = [float(fits.max())]
 
-    # --- LAÇO EVOLUTIVO (critério de parada: n_gen = 40 gerações) ---
     for _ in range(n_gen):
-        # SOBREVIVENTES: elitismo — os 2 melhores passam direto
+        # Elitismo dos 2 melhores
         elite_idx = np.argsort(fits)[-2:]
         new_pop = [pop[i].copy() for i in elite_idx]
 
         while len(new_pop) < pop_size:
-            # SELEÇÃO DE PAIS: torneio k = 3
+            # Torneio k = 3
             t1 = rng.choice(pop_size, size=3, replace=False)
             p1 = pop[t1[np.argmax(fits[t1])]]
             t2 = rng.choice(pop_size, size=3, replace=False)
             p2 = pop[t2[np.argmax(fits[t2])]]
 
-            # CRUZAMENTO: uniforme com pc = 0.80
+            # Cruzamento uniforme (pc = 0.80)
             if rng.random() < pc:
                 mask = rng.random(n_features) < 0.5
                 c1 = np.where(mask, p1, p2)
@@ -172,7 +142,7 @@ def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, s
             else:
                 c1, c2 = p1.copy(), p2.copy()
 
-            # MUTAÇÃO: bit-flip com pm = 1/30 por gene
+            # Mutacao bit-flip (pm = 1/30)
             c1 = np.where(rng.random(n_features) < pm, 1 - c1, c1)
             c2 = np.where(rng.random(n_features) < pm, 1 - c2, c2)
 
@@ -191,33 +161,23 @@ def ga_selecao_atributos(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, s
         "best_hist": best_hist,
         "evals": len(cache),
     }
-# ######################## FIM DO ALGORITMO EVOLUCIONÁRIO 1 ##################
 
 
-# ###########################################################################
-# ###########################################################################
-# ##                                                                       ##
-# ##   ALGORITMO EVOLUCIONÁRIO 2 — EA-WE: Algoritmo Evolucionário Real     ##
-# ##   Auto-adaptativo para Ensemble Ponderado + Limiar theta              ##
-# ##   (substitui "MV 1/7 / S-LR com theta = 0.50 fixo")                   ##
-# ##                                                                       ##
-# ###########################################################################
-# ###########################################################################
+# Estagio 2: EA-WE (ensemble ponderado e limiar com auto-adaptacao de sigma)
 def ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx=0.5, seed=42):
     rng = np.random.default_rng(seed)
-    k = oof_mat.shape[1]                      # 7 pesos (um por classificador)
-    dim = k + 1                               # + 1 gene para o limiar theta
-    tau = 1.0 / np.sqrt(dim)                  # tau = 1/sqrt(8)
+    k = oof_mat.shape[1]
+    dim = k + 1
+    tau = 1.0 / np.sqrt(dim)
     sigma_min = 0.005
 
-    def reparar(x):                           # w em [0, 1] e theta em [0.25, 0.75]
+    def reparar(x):
         x[:k] = np.clip(x[:k], 0.0, 1.0)
         if x[:k].sum() < 1e-6:
             x[:k] = 1.0 / k
         x[k] = np.clip(x[k], 0.25, 0.75)
         return x
 
-    # --- FUNÇÃO DE FITNESS: 0.4*Recall + 0.4*F1 + 0.2*MCC sobre probabilidades OOF ---
     def fitness(x):
         w = x[:k] / x[:k].sum()
         pred = (oof_mat @ w >= x[k]).astype(int)
@@ -226,32 +186,30 @@ def ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx
         mcc = matthews_corrcoef(y_tr, pred)
         return 0.40 * rec + 0.40 * f1 + 0.20 * mcc
 
-    # --- INICIALIZAÇÃO: cromossomo <w1..w7, theta> + sigma auto-adaptativo ---
     pop_x = np.column_stack([rng.random((mu, k)), rng.uniform(0.35, 0.65, size=(mu, 1))])
     pop_s = rng.uniform(0.08, 0.25, size=mu)
     fits = np.array([fitness(x) for x in pop_x])
     best_hist = [float(fits.max())]
     sigma_hist = [float(pop_s.mean())]
 
-    # --- LAÇO EVOLUTIVO (critério de parada: n_gen = 60 gerações) ---
     for _ in range(n_gen):
         off_x = np.empty((lam_off, dim))
         off_s = np.empty(lam_off)
 
-        for j in range(lam_off):              # gera lambda = 100 filhos
-            # SELEÇÃO DE PAIS: torneio k = 2
+        for j in range(lam_off):
+            # Torneio k = 2
             i1 = rng.choice(mu, 2, replace=False)
             p1 = i1[np.argmax(fits[i1])]
             i2 = rng.choice(mu, 2, replace=False)
             p2 = i2[np.argmax(fits[i2])]
 
-            # CRUZAMENTO: BLX-alpha (alpha = 0.5) em <w, theta>; média em sigma
+            # BLX-alpha em x; media aritmetica em sigma
             u = rng.random(dim)
             gamma = (1.0 + 2.0 * alpha_blx) * u - alpha_blx
             cx = (1.0 - gamma) * pop_x[p1] + gamma * pop_x[p2]
             cs = 0.5 * (pop_s[p1] + pop_s[p2])
 
-            # MUTAÇÃO AUTO-ADAPTATIVA: log-normal em sigma, depois gaussiana em x
+            # Mutacao: sigma primeiro (log-normal), depois x (gaussiana)
             cs = max(sigma_min, cs * np.exp(tau * rng.normal(0.0, 1.0)))
             cx = reparar(cx + cs * rng.normal(0.0, 1.0, size=dim))
 
@@ -260,7 +218,7 @@ def ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx
 
         off_fits = np.array([fitness(x) for x in off_x])
 
-        # SOBREVIVENTES: (mu, lambda) + 1 elitista -> melhor pai + 19 melhores filhos
+        # Selecao (mu, lambda) + 1 elitista
         best_old = int(np.argmax(fits))
         top_idx = np.argsort(off_fits)[-(mu - 1):]
         pop_x = np.vstack([pop_x[best_old], off_x[top_idx]])
@@ -278,26 +236,22 @@ def ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx
         "best_hist": best_hist,
         "sigma_hist": sigma_hist,
     }
-# ######################## FIM DO ALGORITMO EVOLUCIONÁRIO 2 ##################
 
 
-# ---------------------------------------------------------------------------
-# Pipeline COM Computação Evolucionária
-# ---------------------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser(description="Proposta COM Computação Evolucionária: GA-FS + EA-WE (WBCD)")
+    parser = argparse.ArgumentParser(description="Proposta com Computacao Evolucionaria: GA-FS + EA-WE (WBCD)")
     parser.add_argument("--seed", type=int, default=1016,
-                        help="Semente dos AEs e dos modelos (padrão 1016 = Run 17 do experimento; Run r = 999 + r)")
+                        help="Semente dos AEs e dos modelos (padrao 1016 = Run 17; Run r = 999 + r)")
     args = parser.parse_args()
     seed = args.seed
 
     t0 = time.time()
     print("=" * 78)
-    print(" CÓDIGO COM EVOLUCIONÁRIO — GA-FS (seleção de atributos) + EA-WE (ensemble ponderado)")
-    print(f" seed = {seed}  (equivale à Run {seed - 999} de resultados_artigo/gafs_eawe_runs.csv)")
+    print(" CODIGO COM EVOLUCIONARIO - GA-FS (selecao de atributos) + EA-WE (ensemble ponderado)")
+    print(f" seed = {seed}  (equivale a Run {seed - 999} de resultados_artigo/gafs_eawe_runs.csv)")
     print("=" * 78)
 
-    # Dados e divisão 80/20 estratificada (idêntica ao pipeline clássico)
+    # Split 80/20 estratificado
     raw = load_breast_cancer()
     nomes = list(raw.feature_names)
     X = pd.DataFrame(raw.data, columns=nomes)
@@ -306,12 +260,12 @@ def main():
     print(f"Treino: {len(y_tr)} amostras | Teste: {len(y_te)} amostras "
           f"({int(y_te.sum())} malignos) | Atributos: {X.shape[1]}")
 
-    # Padronização dos 30 atributos (SEM filtro de correlação e SEM PCA)
+    # Padronizacao dos 30 atributos (sem filtro de correlacao e sem PCA)
     scaler = StandardScaler()
     X_tr_s = scaler.fit_transform(X_tr)
     X_te_s = scaler.transform(X_te)
 
-    # ===== ALGORITMO EVOLUCIONÁRIO 1 — GA-FS =====
+    # Estagio 1: GA-FS
     print("\n>>> [AE 1] GA-FS: GA binário 30 bits | pop=30 | 40 ger. | torneio k=3 | "
           "uniforme pc=0.80 | bit-flip pm=1/30 | elitismo 2")
     ga = ga_selecao_atributos(X_tr_s, y_tr, pop_size=30, n_gen=40, seed=seed)
@@ -322,7 +276,7 @@ def main():
     for i in cols:
         print(f"      [{i:2d}] {nomes[i]}")
 
-    # 7 classificadores base sobre os atributos escolhidos pelo GA-FS
+    # 7 classificadores base sobre os atributos selecionados
     modelos = classificadores_base(seed)
     cv = StratifiedKFold(n_splits=N_FOLDS_OOF, shuffle=True, random_state=seed)
     oof_list, te_list = [], []
@@ -332,7 +286,7 @@ def main():
         te_list.append(clf.predict_proba(X_te_s[:, cols])[:, 1])
     oof_mat, te_mat = np.column_stack(oof_list), np.column_stack(te_list)
 
-    # ===== ALGORITMO EVOLUCIONÁRIO 2 — EA-WE =====
+    # Estagio 2: EA-WE
     print("\n>>> [AE 2] EA-WE: AE real auto-adaptativo <w1..w7, theta, sigma> | (mu, lambda) = (20, 100) + 1 "
           "elitista | 60 ger. | BLX-0.5")
     ea = ea_ensemble_ponderado(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, seed=seed)

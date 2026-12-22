@@ -1,30 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-src/comum.py — Utilitários compartilhados pelos scripts didáticos de src/
-=========================================================================
+src/comum.py - Funcoes comuns aos scripts de src/.
 
-PAPEL
------
-Concentra o que é IGUAL entre o pipeline original de Laghmati et al. (2024) e a
-proposta evolucionária (GA-FS + EA-WE), para que cada script de src/ mostre
-apenas o que é específico da sua etapa:
-
-  * load_wbcd()           -> carrega a base WBCD (569 amostras, 30 atributos),
-                             com 1 = Maligno e 0 = Benigno;
-  * dividir_treino_teste()-> split estratificado 80/20 com random_state=42
-                             (o MESMO usado em experimento_ce_cancer_mama.py);
-  * get_base_models()     -> os 7 classificadores base (RF, XGBoost, AdaBoost,
-                             DT, SVM, k-NN, MLP) com os mesmos hiperparâmetros;
-  * compute_metrics()     -> Recall, Acurácia, Precisão, F1, AUC, Jaccard e MCC;
-  * gerar_oof_e_teste()   -> probabilidades out-of-fold (treino) e de teste dos
-                             7 modelos, usadas pelo S-LR e pelo EA-WE.
-
-DIFERENÇA EM RELAÇÃO AO ARTIGO ORIGINAL
----------------------------------------
-Nenhuma. Este módulo é a parte comum (mesmos dados, mesmo split, mesmos 7
-modelos e mesmas métricas), garantindo uma comparação justa. O código é idêntico
-ao de experimento_ce_cancer_mama.py (script completo na raiz do projeto).
+Carregamento da base WBCD, divisao estratificada 80/20 (random_state=42),
+instanciamento dos 7 classificadores base, geracao de probabilidades OOF
+e calculo das metricas de classificacao.
 """
 
 import warnings

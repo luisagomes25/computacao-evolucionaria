@@ -1,36 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-src/01_baseline_laghmati.py — Pipeline ORIGINAL de Laghmati et al. (2024)
-=========================================================================
+src/01_baseline_laghmati.py - Reproducao do baseline de Laghmati et al. (2024).
 
-PAPEL
------
-Reproduz o sistema CAD de referência (baseline), contra o qual a proposta
-evolucionária é comparada. Função principal: run_baseline().
+Executa filtro de correlacao (|r| > 0.70), padronizacao, PCA (95% da variancia),
+7 classificadores base e ensembles MV e S-LR com limiar fixo 0.50.
 
-  1. Filtro de correlação: mantém os atributos com |Pearson(atributo, y)| > 0.70
-     (calculado somente no treino);
-  2. Padronização (StandardScaler) + PCA retendo 95% da variância explicada;
-  3. Treino dos 7 classificadores base (RF, XGBoost, AdaBoost, DT, SVM, k-NN, MLP);
-  4. Dois ensembles:
-       - MV   (Majority Voting): voto majoritário com peso igual para os 7 modelos;
-       - S-LR (Stacking + Regressão Logística): meta-modelo treinado sobre as
-         probabilidades out-of-fold dos 7 modelos;
-     ambos com LIMIAR DE DECISÃO FIXO = 0.50.
-
-DIFERENÇA EM RELAÇÃO AO ARTIGO ORIGINAL
----------------------------------------
-Nenhuma — este script É o artigo original (reimplementado). Ele serve como
-ponto de comparação para:
-  * src/02_ga_selecao_atributos.py -> troca "Corr > 0.7 + PCA" por um GA binário;
-  * src/03_ea_ensemble_ponderado.py -> troca "MV / S-LR com limiar 0.50" por um
-    EA real auto-adaptativo que aprende pesos w1..w7 e o limiar theta.
-
-USO
----
-    python src/01_baseline_laghmati.py            # configuração do artigo (10-fold)
-    python src/01_baseline_laghmati.py --fast     # validação rápida (5-fold)
+Uso:
+    python src/01_baseline_laghmati.py
+    python src/01_baseline_laghmati.py --fast
 """
 
 import argparse
@@ -47,7 +25,7 @@ from comum import HAS_XGB, compute_metrics, dividir_treino_teste, get_base_model
 
 
 def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
-    # (1) Filtro de correlação de Pearson |r| > 0.70  <-- substituído pelo GA-FS na proposta
+    # Filtro de correlacao de Pearson |r| > 0.70 no treino
     corr = X_train.apply(lambda col: abs(np.corrcoef(col, y_train)[0, 1]))
     selected_feats = corr[corr > 0.70].index.tolist()
 
@@ -55,12 +33,12 @@ def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
     X_tr_s = scaler.fit_transform(X_train[selected_feats])
     X_te_s = scaler.transform(X_test[selected_feats])
 
-    # (2) PCA com 95% da variância  <-- removido na proposta (mantém atributos clínicos)
+    # PCA retendo 95% da variancia
     pca = PCA(n_components=0.95, random_state=seed)
     X_tr_pca = pca.fit_transform(X_tr_s)
     X_te_pca = pca.transform(X_te_s)
 
-    # (3) 7 classificadores base + probabilidades out-of-fold para o stacking
+    # 7 classificadores base e probabilidades OOF
     n_splits = 5 if fast else 10
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     models = get_base_models(seed=seed, fast=fast)
@@ -82,14 +60,14 @@ def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
         m["Model"] = name
         rows.append(m)
 
-    # (4a) Majority Voting — pesos iguais, limiar fixo 0.50  <-- substituído pelo EA-WE
+    # Voto majoritario (limiar 0.50)
     mv_pred = (np.mean(list(test_preds.values()), axis=0) >= 0.5).astype(int)
     mv_prob = np.mean(list(test_probs.values()), axis=0)
     m_mv = compute_metrics(y_test, mv_pred, mv_prob)
     m_mv["Model"] = "MV (Baseline)"
     rows.append(m_mv)
 
-    # (4b) Stacking com Regressão Logística — limiar fixo 0.50  <-- substituído pelo EA-WE
+    # Stacking com regressao logistica (limiar 0.50)
     meta_tr = np.column_stack([oof_probs[k] for k in models])
     meta_te = np.column_stack([test_probs[k] for k in models])
     slr = LogisticRegression(random_state=seed, max_iter=500).fit(meta_tr, y_train)
