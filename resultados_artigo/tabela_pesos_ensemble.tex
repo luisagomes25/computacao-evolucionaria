@@ -1,18 +1,13 @@
 \begin{table}[htbp]
 \centering
-\caption{Pesos normalizados aprendidos pelo algoritmo evolucionário auto-adaptativo (EA-WE) (média $\pm$ desvio-padrão amostral).}
+\caption{Pesos normalizados aprendidos pelo EA-WE nos 30 splits estratificados (média e desvio-padrão amostral).}
 \label{tab:pesos_ensemble}
-\begin{tabular}{lcc}
+\begin{tabular}{lccccccc}
 \toprule
-\textbf{Classificador Base} & \textbf{Peso Médio} & \textbf{Desvio-Padrão} \\
+\textbf{Classificador} & \textbf{MLP} & \textbf{SVM} & \textbf{k-NN} & \textbf{RF} & \textbf{XGBoost} & \textbf{AdaBoost} & \textbf{DT} \\
 \midrule
-RF & 0.1315 & 0.0301 \\
-XGBoost & 0.1331 & 0.0455 \\
-AdaBoost & 0.1139 & 0.0390 \\
-DT & 0.0958 & 0.0538 \\
-SVM & 0.1864 & 0.0515 \\
-k-NN & 0.1391 & 0.0448 \\
-MLP & 0.2002 & 0.0681 \\
+\textbf{Peso Médio} & 0{,}2031 & 0{,}1917 & 0{,}1416 & 0{,}1363 & 0{,}1213 & 0{,}1155 & 0{,}0906 \\
+\textbf{Desvio-Padrão} & 0{,}0559 & 0{,}0528 & 0{,}0554 & 0{,}0334 & 0{,}0438 & 0{,}0426 & 0{,}0567 \\
 \bottomrule
 \end{tabular}
 \end{table}

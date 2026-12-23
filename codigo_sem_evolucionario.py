@@ -1,141 +1,50 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+import argparse
 import time
-import warnings
 
-import numpy as np
-import pandas as pd
-from sklearn.datasets import load_breast_cancer
-from sklearn.decomposition import PCA
-from sklearn.ensemble import AdaBoostClassifier, GradientBoostingClassifier, RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    accuracy_score, confusion_matrix, f1_score, matthews_corrcoef,
-    precision_score, recall_score, roc_auc_score,
-)
-from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.neural_network import MLPClassifier
-from sklearn.preprocessing import StandardScaler
-from sklearn.svm import SVC
-from sklearn.tree import DecisionTreeClassifier
-
-warnings.filterwarnings("ignore")
-
-try:
-    from xgboost import XGBClassifier
-    HAS_XGB = True
-except ImportError:
-    HAS_XGB = False
-
-SEED = 42
-LIMIAR_FIXO = 0.50
-CORR_MIN = 0.70
-PCA_VARIANCIA = 0.95
-N_FOLDS = 10
-
-
-def metricas(y_true, y_pred, y_prob):
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
-    return {
-        "Recall (%)": recall_score(y_true, y_pred, zero_division=0) * 100.0,
-        "Acurácia (%)": accuracy_score(y_true, y_pred) * 100.0,
-        "Precisão (%)": precision_score(y_true, y_pred, zero_division=0) * 100.0,
-        "F1": f1_score(y_true, y_pred, zero_division=0),
-        "AUC": roc_auc_score(y_true, y_prob),
-        "MCC": matthews_corrcoef(y_true, y_pred),
-        "TP": int(tp), "FP": int(fp), "TN": int(tn), "FN": int(fn),
-    }
-
-
-def classificadores_base(seed=SEED):
-    if HAS_XGB:
-        xgb = XGBClassifier(
-            n_estimators=300, max_depth=6, learning_rate=0.05, subsample=0.8,
-            eval_metric="logloss", random_state=seed, n_jobs=1, verbosity=0,
-        )
-        xgb_nome = "XGBoost"
-    else:
-        xgb = GradientBoostingClassifier(
-            n_estimators=150, max_depth=3, learning_rate=0.05, subsample=0.8, random_state=seed,
-        )
-        xgb_nome = "GradBoost"
-    return {
-        "RF": RandomForestClassifier(
-            n_estimators=150, max_depth=11, min_samples_split=5, min_samples_leaf=2,
-            random_state=seed, n_jobs=1,
-        ),
-        xgb_nome: xgb,
-        "AdaBoost": AdaBoostClassifier(n_estimators=150, learning_rate=0.1, random_state=seed),
-        "DT": DecisionTreeClassifier(max_depth=11, min_samples_split=2, min_samples_leaf=4, random_state=seed),
-        "SVM": SVC(C=1.0, kernel="rbf", gamma="scale", probability=True, random_state=seed),
-        "k-NN": KNeighborsClassifier(n_neighbors=5, weights="distance", p=2),
-        "MLP": MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=500, random_state=seed),
-    }
+from src.baseline import run_baseline
+from src.comum import dividir_treino_teste, load_wbcd
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Pipeline classico de Laghmati et al. (2024) sem CE")
+    parser.add_argument("--seed", type=int, default=1000, help="Semente do split estratificado 80/20 (padrao: 1000)")
+    args = parser.parse_args()
+
+    split_seed = args.seed
+    algo_seed = split_seed + 1000
+
     t0 = time.time()
     print("=" * 78)
     print(" CODIGO SEM EVOLUCIONARIO - Pipeline classico de Laghmati et al. (2024)")
     print(" Corr |r| > 0.70  ->  PCA 95%  ->  7 classificadores  ->  MV / S-LR (theta = 0.50)")
+    print(f" split_seed = {split_seed} | algo_seed = {algo_seed}")
     print("=" * 78)
 
-    raw = load_breast_cancer()
-    X = pd.DataFrame(raw.data, columns=raw.feature_names)
-    y = (1 - raw.target).astype(int)  # 1 = Maligno, 0 = Benigno
-    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.20, stratify=y, random_state=42)
+    X, y, _ = load_wbcd()
+    X_tr, X_te, y_tr, y_te = dividir_treino_teste(X, y, seed=split_seed)
     print(f"Treino: {len(y_tr)} amostras | Teste: {len(y_te)} amostras "
           f"({int(y_te.sum())} malignos) | Atributos: {X.shape[1]}")
 
-    corr = X_tr.apply(lambda col: abs(np.corrcoef(col, y_tr)[0, 1]))
-    atributos = corr[corr > CORR_MIN].index.tolist()
-    print(f"\n[Filtro de correlação] {len(atributos)} atributos com |r| > {CORR_MIN}:")
-    for a in atributos:
-        print(f"  - {a:<22s} |r| = {corr[a]:.3f}")
+    res = run_baseline(X_tr, X_te, y_tr, y_te, seed=algo_seed)
+    print(f"\n[Filtro de correlação] {len(res['selected_feats'])} atributos com |r| > 0.70:")
+    for a in res["selected_feats"]:
+        print(f"  - {a}")
+    print(f"[PCA] {res['n_pca']} componentes principais retêm >= 95% da variância")
 
-    scaler = StandardScaler()
-    X_tr_s = scaler.fit_transform(X_tr[atributos])
-    X_te_s = scaler.transform(X_te[atributos])
-    pca = PCA(n_components=PCA_VARIANCIA, random_state=SEED)
-    X_tr_p = pca.fit_transform(X_tr_s)
-    X_te_p = pca.transform(X_te_s)
-    print(f"[PCA] {X_tr_p.shape[1]} componentes principais retêm "
-          f"{pca.explained_variance_ratio_.sum() * 100:.2f}% da variância")
-
-    cv = StratifiedKFold(n_splits=N_FOLDS, shuffle=True, random_state=SEED)
-    modelos = classificadores_base()
-    oof, prob_te, pred_te, linhas = {}, {}, {}, []
-    for nome, clf in modelos.items():
-        oof[nome] = cross_val_predict(clf, X_tr_p, y_tr, cv=cv, method="predict_proba")[:, 1]
-        clf.fit(X_tr_p, y_tr)
-        prob_te[nome] = clf.predict_proba(X_te_p)[:, 1]
-        pred_te[nome] = (prob_te[nome] >= LIMIAR_FIXO).astype(int)
-        linhas.append({"Modelo": nome, **metricas(y_te, pred_te[nome], prob_te[nome])})
-
-    mv_pred = (np.mean(list(pred_te.values()), axis=0) >= LIMIAR_FIXO).astype(int)
-    mv_prob = np.mean(list(prob_te.values()), axis=0)
-    linhas.append({"Modelo": "MV (1/7, θ=0.50)", **metricas(y_te, mv_pred, mv_prob)})
-
-    meta_tr = np.column_stack([oof[k] for k in modelos])
-    meta_te = np.column_stack([prob_te[k] for k in modelos])
-    slr = LogisticRegression(random_state=SEED, max_iter=500).fit(meta_tr, y_tr)
-    slr_prob = slr.predict_proba(meta_te)[:, 1]
-    slr_pred = (slr_prob >= LIMIAR_FIXO).astype(int)
-    linhas.append({"Modelo": "S-LR (θ=0.50)", **metricas(y_te, slr_pred, slr_prob)})
-
-    df = pd.DataFrame(linhas)
+    cols = ["Model", "Recall", "Accuracy", "Precision", "F1", "AUC", "Jaccard", "MCC", "TP", "FP", "TN", "FN"]
     print("\nMétricas no conjunto de TESTE (limiar fixo theta = 0.50):")
-    print(df.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    print(res["df"][cols].to_string(index=False, float_format=lambda v: f"{v:.4f}"))
 
-    s = df.iloc[-1]
+    s = res["df"].iloc[-1]
     print("\n" + "-" * 78)
-    print(f" RESUMO S-LR (ensemble de referência do artigo): Recall={s['Recall (%)']:.2f}% | "
-          f"Acurácia={s['Acurácia (%)']:.2f}% | F1={s['F1']:.4f} | MCC={s['MCC']:.4f} | "
-          f"FN={s['FN']} | FP={s['FP']}")
+    print(f" RESUMO S-LR (baseline): Recall={s['Recall']:.2f}% | Acurácia={s['Accuracy']:.2f}% | "
+          f"F1={s['F1']:.4f} | Jaccard={s['Jaccard']:.2f}% | MCC={s['MCC']:.4f} | "
+          f"FN={int(s['FN'])} | FP={int(s['FP'])}")
     print("-" * 78)
-    print(f"Concluído em {time.time() - t0:.1f}s. Compare com: python codigo_com_evolucionario.py")
+    print(f"Concluído em {time.time() - t0:.1f}s. Compare com: python codigo_com_evolucionario.py --seed {split_seed}")
 
 
 if __name__ == "__main__":
