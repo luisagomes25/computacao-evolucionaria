@@ -361,77 +361,124 @@ def run_ga_fs(X_tr_raw, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42)
     }
 
 
-# EA-WE (formulacao atual preservada; etapa 2 tratara melhorias no EA-WE)
-def run_ea_we(oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx=0.5, seed=42):
+# EA-WE: ES com projecao canonica no simplex, n passos auto-adaptativos e desempate suave
+def run_ea_we(
+    oof_mat, y_tr, mu=20, lam_off=100, n_gen=60, alpha_blx=0.5,
+    alpha_brier=0.25, beta_w=0.05, beta_th=0.05, seed=42
+):
     rng = np.random.default_rng(seed)
     k = oof_mat.shape[1]
     dim = k + 1
-    tau = 1.0 / np.sqrt(dim)
-    sigma_min = 0.005
+    # Taxas de aprendizado canonicas de Schwefel / Eiben & Smith (2015) para n passos
+    tau_prime = 1.0 / np.sqrt(2.0 * dim)
+    tau = 1.0 / np.sqrt(2.0 * np.sqrt(dim))
+    sigma_min, sigma_max = 0.002, 0.50
 
-    def clip_ind(x):
-        x[:k] = np.clip(x[:k], 0.0, 1.0)
-        if x[:k].sum() < 1e-6:
-            x[:k] = 1.0 / k
-        x[k] = np.clip(x[k], 0.25, 0.75)
+    y_pos = np.asarray(y_tr, dtype=np.float64)
+    y_neg = 1.0 - y_pos
+    oof_T = np.asarray(oof_mat, dtype=np.float64).T
+    w_unif = 1.0 / k
+
+    def repair_ind(x):
+        w = np.clip(x[:k], 0.0, None)
+        s = w.sum()
+        x[:k] = (w / s) if s > 1e-8 else w_unif
+        x[k] = np.clip(x[k], 0.25, 0.60)
         return x
 
-    def evaluate(x):
-        w = x[:k] / x[:k].sum()
-        pred = (oof_mat @ w >= x[k]).astype(int)
-        return clinical_objective(y_tr, pred)
+    def evaluate_batch(X_pop):
+        probs = X_pop[:, :k] @ oof_T
+        preds = (probs >= X_pop[:, k:k + 1]).astype(np.float64)
+        tp = preds @ y_pos
+        fp = preds @ y_neg
+        fn = (1.0 - preds) @ y_pos
+        tn = (1.0 - preds) @ y_neg
 
-    pop_x = np.column_stack([rng.random((mu, k)), rng.uniform(0.35, 0.65, size=(mu, 1))])
-    pop_s = rng.uniform(0.08, 0.25, size=mu)
-    fits = np.array([evaluate(x) for x in pop_x])
+        rec = np.divide(tp, tp + fn, out=np.zeros_like(tp), where=(tp + fn) > 0)
+        denom_f1 = 2.0 * tp + fp + fn
+        f1 = np.divide(2.0 * tp, denom_f1, out=np.zeros_like(tp), where=denom_f1 > 0)
+        denom_mcc = np.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
+        mcc = np.divide(tp * tn - fp * fn, denom_mcc, out=np.zeros_like(tp), where=denom_mcc > 0)
 
-    best_hist = [float(fits.max())]
+        brier = np.mean((probs - y_pos[None, :]) ** 2, axis=1)
+        reg_w = np.sum((X_pop[:, :k] - w_unif) ** 2, axis=1)
+        reg_th = (X_pop[:, k] - 0.50) ** 2
+        return 0.40 * rec + 0.40 * f1 + 0.20 * mcc - alpha_brier * brier - beta_w * reg_w - beta_th * reg_th
+
+    # Inicializacao canonica no simplex (Dirichlet uniforme) + passos por coordenada
+    pop_x = np.column_stack([
+        rng.dirichlet(np.ones(k), size=mu),
+        rng.uniform(0.35, 0.65, size=(mu, 1)),
+    ])
+    pop_s = np.column_stack([
+        rng.uniform(0.04, 0.15, size=(mu, k)),
+        rng.uniform(0.02, 0.08, size=(mu, 1)),
+    ])
+    fits = evaluate_batch(pop_x)
+
+    # Hall-of-fame externo: garante monotonicidade sem congelar sigma na selecao (mu, lambda) pura
+    best_idx0 = int(np.argmax(fits))
+    hof_x = pop_x[best_idx0].copy()
+    hof_fit = float(fits[best_idx0])
+
+    best_hist = [hof_fit]
     mean_hist = [float(fits.mean())]
     sigma_hist = [float(pop_s.mean())]
+    sigma_w_hist = [float(pop_s[:, :k].mean())]
+    sigma_th_hist = [float(pop_s[:, k].mean())]
 
     for _ in range(n_gen):
         off_x = np.empty((lam_off, dim))
-        off_s = np.empty(lam_off)
+        off_s = np.empty((lam_off, dim))
 
         for j in range(lam_off):
-            i1 = rng.choice(mu, 2, replace=False)
-            p1 = i1[np.argmax(fits[i1])]
-            i2 = rng.choice(mu, 2, replace=False)
-            p2 = i2[np.argmax(fits[i2])]
+            # Selecao de pais uniforme (pressao seletiva concentrada em (mu, lambda))
+            p1, p2 = rng.choice(mu, 2, replace=False)
 
             u = rng.random(dim)
             gamma = (1.0 + 2.0 * alpha_blx) * u - alpha_blx
             cx = (1.0 - gamma) * pop_x[p1] + gamma * pop_x[p2]
             cs = 0.5 * (pop_s[p1] + pop_s[p2])
 
-            cs = max(sigma_min, cs * np.exp(tau * rng.normal(0.0, 1.0)))
-            cx = clip_ind(cx + cs * rng.normal(0.0, 1.0, size=dim))
+            # Auto-adaptacao log-normal de n passos antes de mutar x
+            z_global = rng.normal(0.0, 1.0)
+            cs = np.clip(
+                cs * np.exp(tau_prime * z_global + tau * rng.normal(0.0, 1.0, size=dim)),
+                sigma_min, sigma_max,
+            )
+            cx = repair_ind(cx + cs * rng.normal(0.0, 1.0, size=dim))
 
             off_x[j] = cx
             off_s[j] = cs
 
-        off_fits = np.array([evaluate(x) for x in off_x])
+        off_fits = evaluate_batch(off_x)
 
-        best_old = int(np.argmax(fits))
-        top_idx = np.argsort(off_fits)[-(mu - 1):]
-        pop_x = np.vstack([pop_x[best_old], off_x[top_idx]])
-        pop_s = np.concatenate([[pop_s[best_old]], off_s[top_idx]])
-        fits = np.concatenate([[fits[best_old]], off_fits[top_idx]])
+        gen_best_idx = int(np.argmax(off_fits))
+        if float(off_fits[gen_best_idx]) > hof_fit:
+            hof_fit = float(off_fits[gen_best_idx])
+            hof_x = off_x[gen_best_idx].copy()
 
-        best_hist.append(float(fits.max()))
+        # Selecao de sobreviventes (mu, lambda) pura
+        top_idx = np.argsort(off_fits)[-mu:]
+        pop_x = off_x[top_idx]
+        pop_s = off_s[top_idx]
+        fits = off_fits[top_idx]
+
+        best_hist.append(hof_fit)
         mean_hist.append(float(fits.mean()))
         sigma_hist.append(float(pop_s.mean()))
+        sigma_w_hist.append(float(pop_s[:, :k].mean()))
+        sigma_th_hist.append(float(pop_s[:, k].mean()))
 
-    best_idx = int(np.argmax(fits))
-    best_x = pop_x[best_idx]
-    w_norm = best_x[:k] / best_x[:k].sum()
     return {
-        "weights": w_norm,
-        "theta": float(best_x[k]),
-        "best_fitness": float(fits[best_idx]),
+        "weights": hof_x[:k].copy(),
+        "theta": float(hof_x[k]),
+        "best_fitness": hof_fit,
         "best_hist": best_hist,
         "mean_hist": mean_hist,
         "sigma_hist": sigma_hist,
+        "sigma_w_hist": sigma_w_hist,
+        "sigma_th_hist": sigma_th_hist,
     }
 
 
@@ -480,7 +527,7 @@ def save_fig(fig, out_dir, name):
 def generate_plots_and_latex(
     out_dir, variants_dict,
     ga_best_curves, ga_mean_curves, ga_ent_curves,
-    ea_best_curves, ea_mean_curves, ea_sigma_curves,
+    ea_best_curves, ea_mean_curves, ea_sigma_w_curves, ea_sigma_th_curves,
     feat_freq, feature_names, corr_freq,
     all_weights, model_names,
     roc_data, cm_base_list, cm_prop_list
@@ -532,17 +579,21 @@ def generate_plots_and_latex(
     ax1.plot(gens_ea, em, color="#546e7a", lw=1.6, ls="--", label="Fitness Médio da População")
     ax1.set_title("Convergência do EA-WE (Estágio 2)")
     ax1.set_xlabel("Geração")
-    ax1.set_ylabel("Fitness (0.4 Recall + 0.4 F1 + 0.2 MCC)")
+    ax1.set_ylabel("Fitness Regularizada (OOF)")
     ax1.grid(alpha=0.25)
     ax1.legend()
 
-    ms = np.mean(ea_sigma_curves, axis=0)
-    ss = np.std(ea_sigma_curves, axis=0, ddof=ddof)
-    ax2.plot(gens_ea, ms, color="#b71c1c", lw=2, label=r"Passo $\sigma$ médio")
-    ax2.fill_between(gens_ea, np.maximum(0, ms - ss), ms + ss, color="#b71c1c", alpha=0.18)
-    ax2.set_title(r"Auto-adaptação do Tamanho do Passo ($\sigma$)")
+    msw = np.mean(ea_sigma_w_curves, axis=0)
+    ssw = np.std(ea_sigma_w_curves, axis=0, ddof=ddof)
+    mst = np.mean(ea_sigma_th_curves, axis=0)
+    sst = np.std(ea_sigma_th_curves, axis=0, ddof=ddof)
+    ax2.plot(gens_ea, msw, color="#b71c1c", lw=2, label=r"Passo $\sigma_w$ médio (pesos)")
+    ax2.fill_between(gens_ea, np.maximum(0, msw - ssw), msw + ssw, color="#b71c1c", alpha=0.16)
+    ax2.plot(gens_ea, mst, color="#0d47a1", lw=1.8, ls="--", label=r"Passo $\sigma_\theta$ médio (limiar)")
+    ax2.fill_between(gens_ea, np.maximum(0, mst - sst), mst + sst, color="#0d47a1", alpha=0.14)
+    ax2.set_title(r"Auto-adaptação dos Passos ($\sigma_w$ e $\sigma_\theta$)")
     ax2.set_xlabel("Geração")
-    ax2.set_ylabel(r"Valor de $\sigma$")
+    ax2.set_ylabel(r"Valor médio de $\sigma$")
     ax2.grid(alpha=0.25)
     ax2.legend()
     save_fig(fig, out_dir, "fig_convergencia_eawe_sigma")
@@ -823,7 +874,7 @@ def run_single_split(r, X, y, pop_ga, gen_ga, mu_ea, lam_ea, gen_ea, n_splits_oo
     m_slr = compute_metrics(y_test, slr_pred, slr_prob)
     m_slr.update({"Run": r + 1, "n_feats": len(cols), "Theta": 0.50})
 
-    slr_th, _ = tune_threshold_oof(slr_oof_prob, y_train, lo=0.25, hi=0.75)
+    slr_th, _ = tune_threshold_oof(slr_oof_prob, y_train, lo=0.25, hi=0.60)
     slr_tuned_pred = (slr_prob >= slr_th).astype(int)
     m_slr_tuned = compute_metrics(y_test, slr_tuned_pred, slr_prob)
     m_slr_tuned.update({"Run": r + 1, "n_feats": len(cols), "Theta": slr_th})
@@ -866,7 +917,8 @@ def run_single_split(r, X, y, pop_ga, gen_ga, mu_ea, lam_ea, gen_ea, n_splits_oo
         "ga_ent": ga_res["entropy_hist"],
         "ea_best": ea_res["best_hist"],
         "ea_mean": ea_res["mean_hist"],
-        "ea_sigma": ea_res["sigma_hist"],
+        "ea_sigma_w": ea_res["sigma_w_hist"],
+        "ea_sigma_th": ea_res["sigma_th_hist"],
         "weights": w,
         "theta": theta,
         "slr_th": slr_th,
@@ -922,7 +974,7 @@ def main():
     rows_gafs_mv, rows_gafs_slr, rows_gafs_slr_tuned, rows_prop = [], [], [], []
 
     ga_best_curves, ga_mean_curves, ga_ent_curves = [], [], []
-    ea_best_curves, ea_mean_curves, ea_sigma_curves = [], [], []
+    ea_best_curves, ea_mean_curves, ea_sigma_w_curves, ea_sigma_th_curves = [], [], [], []
     feat_freq = np.zeros(n_features, dtype=int)
     corr_freq = np.zeros(n_features, dtype=int)
     all_weights, all_thetas, all_slr_thetas = [], [], []
@@ -954,7 +1006,8 @@ def main():
         ga_ent_curves.append(res["ga_ent"])
         ea_best_curves.append(res["ea_best"])
         ea_mean_curves.append(res["ea_mean"])
-        ea_sigma_curves.append(res["ea_sigma"])
+        ea_sigma_w_curves.append(res["ea_sigma_w"])
+        ea_sigma_th_curves.append(res["ea_sigma_th"])
         all_weights.append(res["weights"])
         all_thetas.append(res["theta"])
         all_slr_thetas.append(res["slr_th"])
@@ -1058,7 +1111,7 @@ def main():
     generate_plots_and_latex(
         args.out, variants_dict,
         ga_best_curves, ga_mean_curves, ga_ent_curves,
-        ea_best_curves, ea_mean_curves, ea_sigma_curves,
+        ea_best_curves, ea_mean_curves, ea_sigma_w_curves, ea_sigma_th_curves,
         feat_freq, feature_names, corr_freq,
         all_weights, model_names,
         roc_data, cm_base_list, cm_prop_list
