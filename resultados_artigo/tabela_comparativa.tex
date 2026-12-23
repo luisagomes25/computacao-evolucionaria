@@ -1,18 +1,21 @@
 \begin{table}[htbp]
 \centering
-\caption{Comparação de desempenho no conjunto de teste da base WBCD (média $\pm$ desvio-padrão nas execuções independentes).}
+\caption{Estudo de ablação no conjunto de teste da base WBCD (média $\pm$ desvio-padrão amostral em 30 splits estratificados 80/20 pareados).}
 \label{tab:comparacao_resultados}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lccccccc}
 \toprule
 \textbf{Abordagem} & \textbf{Recall (\%)} & \textbf{Acurácia (\%)} & \textbf{Precisão (\%)} & \textbf{F1-Score} & \textbf{AUC} & \textbf{Jaccard (\%)} & \textbf{MCC} \\
 \midrule
-Baseline MV (Corr>0.7 + PCA) & 90.48 & 95.61 & 97.44 & 0.9383 & 0.9937 & 88.37 & 0.9058 \\
-Baseline S-LR (Corr>0.7 + PCA) & 90.48 & 95.61 & 97.44 & 0.9383 & 0.9921 & 88.37 & 0.9058 \\
+Baseline MV (Corr>0.7 + PCA) & 89.29 $\pm$ 5.30 & 94.15 $\pm$ 2.46 & 94.67 $\pm$ 3.90 & 0.9179 $\pm$ 0.0355 & 0.9824 $\pm$ 0.0115 & 85.02 $\pm$ 6.04 & 0.8746 $\pm$ 0.0532 \\
+Baseline S-LR (Corr>0.7 + PCA) & 89.92 $\pm$ 4.36 & 94.42 $\pm$ 2.09 & 94.75 $\pm$ 3.34 & 0.9220 $\pm$ 0.0297 & 0.9829 $\pm$ 0.0110 & 85.66 $\pm$ 5.07 & 0.8801 $\pm$ 0.0450 \\
+Corr>0.7 sem PCA + S-LR & 92.14 $\pm$ 4.15 & 95.96 $\pm$ 1.73 & 96.81 $\pm$ 2.38 & 0.9436 $\pm$ 0.0250 & 0.9870 $\pm$ 0.0078 & 89.42 $\pm$ 4.48 & 0.9135 $\pm$ 0.0372 \\
+Todos (30 atr.) + S-LR & 97.30 $\pm$ 2.56 & 98.39 $\pm$ 1.26 & 98.36 $\pm$ 2.18 & 0.9780 $\pm$ 0.0173 & 0.9954 $\pm$ 0.0049 & 95.75 $\pm$ 3.28 & 0.9657 $\pm$ 0.0269 \\
 \midrule
-GA-FS + MV & 91.27 $\pm$ 2.75 & 96.61 $\pm$ 1.15 & 99.48 $\pm$ 1.05 & 0.9518 $\pm$ 0.0166 & 0.9945 $\pm$ 0.0034 & 90.85 $\pm$ 3.05 & 0.9280 $\pm$ 0.0244 \\
-GA-FS + S-LR & 93.97 $\pm$ 2.78 & 97.46 $\pm$ 1.37 & 99.08 $\pm$ 1.53 & 0.9644 $\pm$ 0.0194 & 0.9943 $\pm$ 0.0033 & 93.19 $\pm$ 3.59 & 0.9456 $\pm$ 0.0294 \\
-\textbf{GA-FS + EA-WE (Proposta)} & 94.29 $\pm$ 2.47 & 97.11 $\pm$ 1.11 & 97.85 $\pm$ 2.39 & 0.9600 $\pm$ 0.0152 & 0.9936 $\pm$ 0.0035 & 92.34 $\pm$ 2.81 & 0.9382 $\pm$ 0.0235 \\
+GA-FS + MV & 94.92 $\pm$ 3.11 & 97.05 $\pm$ 1.62 & 97.05 $\pm$ 2.59 & 0.9594 $\pm$ 0.0225 & 0.9933 $\pm$ 0.0072 & 92.28 $\pm$ 4.13 & 0.9367 $\pm$ 0.0348 \\
+GA-FS + S-LR ($\theta = 0.50$) & 95.32 $\pm$ 2.96 & 97.37 $\pm$ 1.32 & 97.55 $\pm$ 2.47 & 0.9638 $\pm$ 0.0184 & 0.9936 $\pm$ 0.0072 & 93.07 $\pm$ 3.42 & 0.9438 $\pm$ 0.0283 \\
+GA-FS + S-LR ($\theta$ ajustado) & 95.71 $\pm$ 3.27 & 97.34 $\pm$ 1.29 & 97.13 $\pm$ 2.75 & 0.9636 $\pm$ 0.0179 & 0.9936 $\pm$ 0.0072 & 93.02 $\pm$ 3.34 & 0.9434 $\pm$ 0.0275 \\
+\textbf{GA-FS + EA-WE (Proposta)} & 95.56 $\pm$ 3.35 & 97.25 $\pm$ 1.30 & 97.03 $\pm$ 2.50 & 0.9623 $\pm$ 0.0183 & 0.9937 $\pm$ 0.0071 & 92.79 $\pm$ 3.37 & 0.9414 $\pm$ 0.0277 \\
 \bottomrule
 \end{tabular}%
 }

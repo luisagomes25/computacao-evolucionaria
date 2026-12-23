@@ -14,6 +14,8 @@ from sklearn.metrics import (
 from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 
@@ -104,9 +106,10 @@ def gerar_oof_e_teste(X_tr, y_tr, X_te, seed=42, fast=False):
     cv = StratifiedKFold(n_splits=5 if fast else 10, shuffle=True, random_state=seed)
     oof_list, test_list = [], []
     for clf in models.values():
-        oof_list.append(cross_val_predict(clf, X_tr, y_tr, cv=cv, method="predict_proba")[:, 1])
-        clf.fit(X_tr, y_tr)
-        test_list.append(clf.predict_proba(X_te)[:, 1])
+        pipe = make_pipeline(StandardScaler(), clf)
+        oof_list.append(cross_val_predict(pipe, X_tr, y_tr, cv=cv, method="predict_proba")[:, 1])
+        pipe.fit(X_tr, y_tr)
+        test_list.append(pipe.predict_proba(X_te)[:, 1])
     return np.column_stack(oof_list), np.column_stack(test_list), list(models.keys())
 
 

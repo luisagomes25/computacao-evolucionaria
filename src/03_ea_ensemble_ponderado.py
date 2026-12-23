@@ -134,8 +134,8 @@ def main():
     imprimir_metricas("Metricas no conjunto de TESTE (GA-FS + EA-WE):", compute_metrics(y_te, ens_pred, ens_prob))
 
     uni_prob = test_mat.mean(axis=1)
-    uni_pred = (uni_prob >= 0.5).astype(int)
-    imprimir_metricas("Referencia (mesmos 7 modelos, pesos 1/7 e limiar 0.50):",
+    uni_pred = (np.mean((test_mat >= 0.5).astype(int), axis=1) >= 0.5).astype(int)
+    imprimir_metricas("Referencia (mesmos 7 modelos, voto majoritario duro 1/7 e limiar 0.50):",
                       compute_metrics(y_te, uni_pred, uni_prob))
     print(f"\nConcluído em {time.time() - t0:.1f}s.")
 

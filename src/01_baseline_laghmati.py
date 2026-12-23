@@ -6,25 +6,48 @@ import time
 
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.decomposition import PCA
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from comum import HAS_XGB, compute_metrics, dividir_treino_teste, get_base_models, load_wbcd
 
 
+class CorrelationFilter(BaseEstimator, TransformerMixin):
+    def __init__(self, threshold=0.70):
+        self.threshold = threshold
+
+    def fit(self, X, y):
+        X_arr = np.asarray(X, dtype=float)
+        y_arr = np.asarray(y, dtype=float)
+        corrs = np.array([
+            abs(np.corrcoef(X_arr[:, j], y_arr)[0, 1]) if np.std(X_arr[:, j]) > 0 else 0.0
+            for j in range(X_arr.shape[1])
+        ])
+        corrs = np.nan_to_num(corrs, nan=0.0)
+        idx = np.where(corrs > self.threshold)[0]
+        if len(idx) == 0:
+            idx = np.array([int(np.argmax(corrs))])
+        self.selected_idx_ = idx
+        return self
+
+    def transform(self, X):
+        return np.asarray(X, dtype=float)[:, self.selected_idx_]
+
+
 def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
-    corr = X_train.apply(lambda col: abs(np.corrcoef(col, y_train)[0, 1]))
-    selected_feats = corr[corr > 0.70].index.tolist()
+    X_tr_arr = np.asarray(X_train, dtype=float)
+    X_te_arr = np.asarray(X_test, dtype=float)
+    feature_names = list(X_train.columns) if hasattr(X_train, "columns") else [f"f{i}" for i in range(X_tr_arr.shape[1])]
 
-    scaler = StandardScaler()
-    X_tr_s = scaler.fit_transform(X_train[selected_feats])
-    X_te_s = scaler.transform(X_test[selected_feats])
-
-    pca = PCA(n_components=0.95, random_state=seed)
-    X_tr_pca = pca.fit_transform(X_tr_s)
-    X_te_pca = pca.transform(X_te_s)
+    cf_full = CorrelationFilter(threshold=0.70).fit(X_tr_arr, y_train)
+    selected_feats = [feature_names[i] for i in cf_full.selected_idx_]
+    n_pca = PCA(n_components=0.95, random_state=seed).fit_transform(
+        StandardScaler().fit_transform(cf_full.transform(X_tr_arr))
+    ).shape[1]
 
     n_splits = 5 if fast else 10
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
@@ -34,9 +57,15 @@ def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
     rows = []
 
     for name, clf in models.items():
-        oof_p = cross_val_predict(clf, X_tr_pca, y_train, cv=cv, method="predict_proba")[:, 1]
-        clf.fit(X_tr_pca, y_train)
-        te_p = clf.predict_proba(X_te_pca)[:, 1]
+        pipe = Pipeline([
+            ("corr", CorrelationFilter(threshold=0.70)),
+            ("scaler", StandardScaler()),
+            ("pca", PCA(n_components=0.95, random_state=seed)),
+            ("clf", clf),
+        ])
+        oof_p = cross_val_predict(pipe, X_tr_arr, y_train, cv=cv, method="predict_proba")[:, 1]
+        pipe.fit(X_tr_arr, y_train)
+        te_p = pipe.predict_proba(X_te_arr)[:, 1]
         pr = (te_p >= 0.5).astype(int)
 
         oof_probs[name] = oof_p
@@ -65,7 +94,7 @@ def run_baseline(X_train, X_test, y_train, y_test, seed=42, fast=False):
     return {
         "df": pd.DataFrame(rows),
         "selected_feats": selected_feats,
-        "n_pca": X_tr_pca.shape[1],
+        "n_pca": int(n_pca),
         "slr_prob": slr_prob,
         "slr_pred": slr_pred,
         "mv_prob": mv_prob,

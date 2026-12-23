@@ -13,14 +13,18 @@ from sklearn.preprocessing import StandardScaler
 from comum import dividir_treino_teste, load_wbcd
 
 
-# GA-FS
+# GA-FS (padronizacao estritamente dentro de cada fold da CV interna)
 def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
     rng = np.random.default_rng(seed)
-    n_features = X_tr.shape[1]
+    X_arr = np.asarray(X_tr, dtype=float)
+    n_features = X_arr.shape[1]
     pm = 1.0 / n_features
 
     cv_inner = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
-    splits = list(cv_inner.split(X_tr, y_tr))
+    folds_scaled = []
+    for tr_i, va_i in cv_inner.split(X_arr, y_tr):
+        sc = StandardScaler()
+        folds_scaled.append((sc.fit_transform(X_arr[tr_i]), sc.transform(X_arr[va_i]), y_tr[tr_i], va_i))
     cache = {}
 
     def evaluate(ind):
@@ -30,12 +34,11 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
         if key in cache:
             return cache[key]
         cols = np.where(ind == 1)[0]
-        X_sub = X_tr[:, cols]
         preds = np.zeros_like(y_tr)
-        for tr_i, va_i in splits:
+        for X_f_tr, X_f_va, y_f_tr, va_i in folds_scaled:
             clf = LinearDiscriminantAnalysis()
-            clf.fit(X_sub[tr_i], y_tr[tr_i])
-            preds[va_i] = clf.predict(X_sub[va_i])
+            clf.fit(X_f_tr[:, cols], y_f_tr)
+            preds[va_i] = clf.predict(X_f_va[:, cols])
         rec = recall_score(y_tr, preds, zero_division=0)
         f1 = f1_score(y_tr, preds, zero_division=0)
         fit = 0.50 * rec + 0.50 * f1 - lam * (len(cols) / n_features)
@@ -106,10 +109,7 @@ def run_ga_fs(X_tr, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
 def preparar_dados():
     X, y, feature_names = load_wbcd()
     X_train, X_test, y_train, y_test = dividir_treino_teste(X, y)
-    scaler = StandardScaler()
-    X_tr_scaled = scaler.fit_transform(X_train)
-    X_te_scaled = scaler.transform(X_test)
-    return X_tr_scaled, X_te_scaled, y_train, y_test, feature_names
+    return X_train.to_numpy(dtype=float), X_test.to_numpy(dtype=float), y_train, y_test, feature_names
 
 
 def main():
