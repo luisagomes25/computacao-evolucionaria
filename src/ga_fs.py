@@ -3,12 +3,21 @@
 
 import numpy as np
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score, recall_score
 from sklearn.model_selection import StratifiedKFold
 from sklearn.preprocessing import StandardScaler
 
 
-def run_ga_fs(X_tr_raw, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42):
+def _make_wrapper(wrapper_name, seed):
+    if wrapper_name == "lda":
+        return LinearDiscriminantAnalysis()
+    if wrapper_name == "logreg":
+        return LogisticRegression(max_iter=300, random_state=seed)
+    raise ValueError(f"Wrapper desconhecido para GA-FS: {wrapper_name}")
+
+
+def run_ga_fs(X_tr_raw, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, wrapper="lda", seed=42):
     """Estagio 1 (GA-FS): GA binario com padronizacao estritamente dentro de cada fold da CV interna."""
     rng = np.random.default_rng(seed)
     X_arr = np.asarray(X_tr_raw, dtype=float)
@@ -34,7 +43,7 @@ def run_ga_fs(X_tr_raw, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42)
         cols = np.where(ind == 1)[0]
         preds = np.zeros_like(y_arr)
         for X_f_tr, X_f_va, y_f_tr, va_i in folds_scaled:
-            clf = LinearDiscriminantAnalysis()
+            clf = _make_wrapper(wrapper, seed)
             clf.fit(X_f_tr[:, cols], y_f_tr)
             preds[va_i] = clf.predict(X_f_va[:, cols])
         rec = recall_score(y_arr, preds, zero_division=0)
@@ -65,9 +74,12 @@ def run_ga_fs(X_tr_raw, y_tr, pop_size=30, n_gen=40, pc=0.80, lam=0.03, seed=42)
 
         while len(new_pop) < pop_size:
             t1 = rng.choice(pop_size, size=3, replace=False)
-            p1 = pop[t1[np.argmax(fits[t1])]]
-            t2 = rng.choice(pop_size, size=3, replace=False)
-            p2 = pop[t2[np.argmax(fits[t2])]]
+            idx1 = int(t1[np.argmax(fits[t1])])
+            # Garante pais distintos (idx2 != idx1) evitando clones triviais no crossover
+            others = np.delete(np.arange(pop_size), idx1)
+            t2 = rng.choice(others, size=min(3, len(others)), replace=False)
+            idx2 = int(t2[np.argmax(fits[t2])])
+            p1, p2 = pop[idx1], pop[idx2]
 
             if rng.random() < pc:
                 mask = rng.random(n_features) < 0.5

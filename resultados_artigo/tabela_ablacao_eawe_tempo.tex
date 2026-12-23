@@ -1,0 +1,17 @@
+\begin{table}[htbp]
+\centering
+\caption{Ablação interna do EA-WE (versão inicial vs. reformulação no simplex com $n$ passos e regularização Brier/$L_2$) e custo computacional médio por partição ($n = 15$ splits pareados).}
+\label{tab:ablacao_eawe}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Versão do EA-WE} & \textbf{Recall (\%)} & \textbf{Acurácia (\%)} & \textbf{MCC} & \textbf{DP médio ($w_k$)} & \textbf{DP ($\theta$)} & \textbf{Tempo EA (s)} \\
+\midrule
+EA-WE v1 (1 passo $\sigma$, sem simplex/Brier) & 95{,}40 & 97{,}13 & 0{,}9390 & 0{,}1081 & 0{,}0633 & 28{,}91 \\
+\textbf{EA-WE v2 (simplex, $n$ passos, Brier/$L_2$)} & \textbf{95{,}56} & \textbf{97{,}08} & \textbf{0{,}9380} & \textbf{0{,}0570} & \textbf{0{,}0621} & \textbf{0{,}32} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.15cm}
+\footnotesize{Tempo médio por partição das demais etapas: Baseline S-LR = 9{,}33\,s; GA-FS (LDA) = 8{,}00\,s; GA-FS (LogReg) = 14{,}61\,s; 7 classificadores base (OOF 10-fold) = 13{,}84\,s.}
+\end{table}

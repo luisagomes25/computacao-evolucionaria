@@ -128,7 +128,7 @@ def dividir_treino_teste(X, y, seed=42):
 
 def get_base_models(seed=42, fast=False):
     n_est = 60 if fast else 150
-    mlp_iter = 400 if fast else 1000
+    mlp_iter = 1000
     if HAS_XGB:
         xgb_clf = XGBClassifier(
             n_estimators=100 if fast else 300,

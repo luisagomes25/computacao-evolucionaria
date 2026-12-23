@@ -61,6 +61,8 @@ flowchart LR
 ├── codigo_sem_evolucionario.py        # CLI comparativo do baseline clássico
 ├── codigo_com_evolucionario.py        # CLI comparativo da proposta GA-FS + EA-WE
 ├── experimento_ce_cancer_mama.py      # experimento completo (30 splits pareados, ablação, gráficos e .tex)
+├── analise_sensibilidade_gafs.py      # fronteira de Pareto (lambda_reg x LDA/LogReg) e ablação interna EA-WE
+├── .github/workflows/ci.yml           # CI no GitHub Actions executando pytest
 ├── src/                               # pacote único compartilhado (sem duplicação de código)
 │   ├── __init__.py
 │   ├── comum.py                       # dados, CorrelationFilter, métricas, Holm-Bonferroni, 7 modelos e OOF
@@ -140,6 +142,13 @@ Principais conclusões da ablação pareada (`resultados_artigo/comparacoes_pare
 - **Trade-off de parcimônia (`GA-FS` vs. `Todos 30 atr.`)**: usar todos os 30 atributos atinge MCC `0,9657`, significativamente acima do GA-FS ($p_{\text{Holm}} = 0{,}0007$), quantificando o compromisso entre reduzir 66% dos atributos para interpretabilidade clínica e maximizar desempenho bruto.
 - **Combinação do ensemble (`GA-FS + EA-WE` vs. `GA-FS + S-LR`)**: desempenho estatisticamente equivalente ($p_{\text{Holm}} \ge 0{,}42$ bilateral em todas as métricas), com o EA-WE oferecendo pesos não negativos no simplex diretamente interpretáveis (`MLP 0,2031 ± 0,0559`, `SVM 0,1917 ± 0,0528`, `k-NN 0,1416 ± 0,0554`, `RF 0,1363 ± 0,0334`, `XGBoost 0,1213 ± 0,0438`, `AdaBoost 0,1155 ± 0,0426`, `DT 0,0906 ± 0,0567`) e limiar clínico adaptado `theta = 0,4680 ± 0,0751`, reduzindo falsos negativos médios de `4,23 ± 1,83` para `1,90 ± 1,58` (3 splits com classificação perfeita: 0 FN e 0 FP).
 
+### 5.3 Fronteira de Pareto ($\lambda_{\text{reg}}$ e *Wrapper*), Ablação Interna do EA-WE e Custo Computacional
+
+Em 15 splits pareados (`analise_sensibilidade_gafs.py`), a varredura de $\lambda_{\text{reg}} \in \{0{,}000;\, 0{,}005;\, 0{,}015;\, 0{,}030;\, 0{,}050\}$ comparando *wrappers* `LDA` e `LogReg` mostrou que:
+- **`GA-FS (LogReg, λ = 0,000) + EA-WE`**: seleciona `17,27 ± 2,02` atributos (-42,4%) e atinge **Recall `96,83% ± 2,65%`**, **Acurácia `97,78% ± 1,59%`** e **MCC `0,9526 ± 0,0339`** (muito próximo de `Todos 30 atr.`: Recall `97,14%`, MCC `0,9602`).
+- **`GA-FS (LogReg, λ = 0,015) + EA-WE`**: seleciona `11,07 ± 2,63` atributos (-63,1%) com **MCC `0,9477`** e **Acurácia `97,54%`**, dominando todos os pontos da curva `LDA` (`resultados_artigo/fig_pareto_gafs_lambda.png`).
+- **Ablação interna do EA-WE (`v1` legado vs. `v2` simplex + $n$ passos + Brier/$L_2$)**: o desvio-padrão médio dos pesos caiu **47,3%** (`0,1081 -> 0,0570`) e o tempo do Estágio 2 caiu de **`28,91 s` para `0,32 s`** (**89,1× mais rápido**), levando o pipeline completo a `~22,2 s/split` contra `9,33 s/split` do Baseline S-LR.
+
 ## 6. Como executar
 
 ### 6.1 Ambiente virtual e dependências
@@ -181,6 +190,9 @@ A opção `--fast` reduz população, gerações e número de *folds* para teste
 ```bash
 # Reproduz os 30 splits pareados (sobrescreve resultados_artigo/)
 python experimento_ce_cancer_mama.py --runs 30 --jobs 8 --out resultados_artigo
+
+# Estudo complementar de sensibilidade (Pareto) e ablação interna do EA-WE (15 splits)
+python analise_sensibilidade_gafs.py --runs 15 --jobs 8 --out resultados_artigo
 
 # Teste rápido em pasta separada
 python experimento_ce_cancer_mama.py --runs 3 --fast --jobs 3 --out resultados_teste

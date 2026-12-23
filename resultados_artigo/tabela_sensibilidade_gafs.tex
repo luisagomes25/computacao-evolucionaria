@@ -1,0 +1,26 @@
+\begin{table}[htbp]
+\centering
+\caption{Análise de sensibilidade de $\lambda_{\text{reg}}$ e comparação de \textit{wrappers} (LDA vs. Regressão Logística) no GA-FS + EA-WE (15 splits pareados).}
+\label{tab:sensibilidade_gafs}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Wrapper} & \textbf{$\lambda_{\text{reg}}$} & \textbf{Atributos} & \textbf{Recall (\%)} & \textbf{Acurácia (\%)} & \textbf{F1-Score} & \textbf{MCC} \\
+\midrule
+LDA & 0{,}000 & 13{,}87 $\pm$ 1{,}96 & 95{,}56 $\pm$ 2{,}68 & 97{,}08 $\pm$ 1{,}31 & 0{,}9602 & 0{,}9378 $\pm$ 0{,}0280 \\
+LDA & 0{,}005 & 10{,}27 $\pm$ 1{,}75 & 94{,}92 $\pm$ 3{,}91 & 96{,}78 $\pm$ 1{,}18 & 0{,}9558 & 0{,}9317 $\pm$ 0{,}0253 \\
+LDA & 0{,}015 & 11{,}00 $\pm$ 1{,}96 & 95{,}87 $\pm$ 3{,}97 & 97{,}31 $\pm$ 1{,}74 & 0{,}9631 & 0{,}9427 $\pm$ 0{,}0370 \\
+LDA & 0{,}030 & 9{,}80 $\pm$ 1{,}52 & 95{,}56 $\pm$ 3{,}58 & 97{,}08 $\pm$ 1{,}27 & 0{,}9600 & 0{,}9380 $\pm$ 0{,}0268 \\
+LDA & 0{,}050 & 8{,}87 $\pm$ 1{,}55 & 95{,}08 $\pm$ 3{,}42 & 96{,}78 $\pm$ 1{,}65 & 0{,}9561 & 0{,}9317 $\pm$ 0{,}0345 \\
+\midrule
+LogReg & 0{,}000 & 17{,}27 $\pm$ 2{,}02 & 96{,}83 $\pm$ 2{,}65 & 97{,}78 $\pm$ 1{,}59 & 0{,}9698 & 0{,}9526 $\pm$ 0{,}0339 \\
+LogReg & 0{,}005 & 12{,}87 $\pm$ 2{,}13 & 95{,}56 $\pm$ 2{,}83 & 97{,}54 $\pm$ 1{,}60 & 0{,}9663 & 0{,}9477 $\pm$ 0{,}0341 \\
+LogReg & 0{,}015 & 11{,}07 $\pm$ 2{,}63 & 95{,}87 $\pm$ 4{,}07 & 97{,}54 $\pm$ 1{,}70 & 0{,}9661 & 0{,}9477 $\pm$ 0{,}0366 \\
+LogReg & 0{,}030 & 10{,}07 $\pm$ 2{,}66 & 94{,}60 $\pm$ 3{,}76 & 96{,}67 $\pm$ 1{,}73 & 0{,}9542 & 0{,}9289 $\pm$ 0{,}0370 \\
+LogReg & 0{,}050 & 8{,}87 $\pm$ 1{,}68 & 96{,}03 $\pm$ 3{,}20 & 97{,}25 $\pm$ 1{,}62 & 0{,}9626 & 0{,}9414 $\pm$ 0{,}0349 \\
+\midrule
+Todos (30 atr.) + S-LR & --- & 30{,}00 & 97{,}14 $\pm$ 3{,}14 & 98{,}13 $\pm$ 1{,}48 & 0{,}9745 & 0{,}9602 $\pm$ 0{,}0314 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

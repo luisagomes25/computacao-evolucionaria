@@ -63,14 +63,18 @@ def test_holm_bonferroni_properties():
 def test_ga_fs_invariants_and_determinism(wbcd_split):
     X_tr, _, y_tr, _, _ = wbcd_split
     X_arr = X_tr.to_numpy(dtype=float)
-    r1 = run_ga_fs(X_arr, y_tr, pop_size=12, n_gen=6, seed=123)
-    r2 = run_ga_fs(X_arr, y_tr, pop_size=12, n_gen=6, seed=123)
+    r1 = run_ga_fs(X_arr, y_tr, pop_size=12, n_gen=6, wrapper="lda", seed=123)
+    r2 = run_ga_fs(X_arr, y_tr, pop_size=12, n_gen=6, wrapper="lda", seed=123)
 
     assert np.array_equal(r1["best_mask"], r2["best_mask"])
     assert r1["best_fitness"] == pytest.approx(r2["best_fitness"])
     assert r1["best_mask"].sum() >= 1
     assert len(r1["best_hist"]) == 7
     assert all(r1["best_hist"][i] <= r1["best_hist"][i + 1] + 1e-12 for i in range(6))
+
+    r_lr = run_ga_fs(X_arr, y_tr, pop_size=10, n_gen=4, wrapper="logreg", lam=0.01, seed=123)
+    assert r_lr["best_mask"].sum() >= 1
+    assert 0.0 <= r_lr["best_fitness"] <= 1.0
 
 
 def test_ea_we_simplex_bounds_determinism_and_hof_monotonicity():

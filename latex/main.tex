@@ -58,7 +58,7 @@ Analisado como problema de otimização, esse fluxo tem três pontos fracos. O p
 
 A Computação Evolucionária (CE) permite atacar esses três pontos sem gradientes e sem hipóteses sobre a forma da função objetivo, bastando definir uma função de aptidão (\textit{fitness}) sobre o espaço de soluções \cite{eiben2015introduction}. Este trabalho reescreve o núcleo de otimização do sistema de Laghmati et al. \cite{laghmati2024improved} em dois estágios. No Estágio 1, um Algoritmo Genético binário para seleção de atributos (\textbf{GA-FS}, \textit{Genetic Algorithm for Feature Selection}) substitui o filtro de correlação e o PCA, evoluindo subconjuntos de atributos clínicos originais com uma \textit{fitness} que combina \textit{Recall} e F1-Score em validação cruzada interna e penaliza o número de atributos. No Estágio 2, uma Estratégia Evolutiva de representação real para \textit{ensemble} ponderado (\textbf{EA-WE}, \textit{Evolutionary Algorithm for Weighted Ensemble}), com projeção canônica no simplex, auto-adaptação não-correlacionada de $n$ passos de mutação e cruzamento $\text{BLX-}\alpha$ \cite{eshelman1993real, eiben2015introduction}, evolui em conjunto os pesos $\mathbf{w} = \langle w_1, \dots, w_7 \rangle$ dos sete classificadores e o limiar clínico $\theta \in [0{,}25;\, 0{,}60]$.
 
-As contribuições do trabalho são: (i) a formalização dos dois estágios como problemas de otimização restrita, detalhando representação, operadores e regularização calibrada; (ii) a reprodução controlada do \textit{baseline} de Laghmati et al. \cite{laghmati2024improved} sem vazamento interno em 30 partições estratificadas 80/20 pareadas; (iii) um estudo de ablação em oito variantes (isolando remoção do PCA, uso de todos os 30 atributos, GA-FS, voto majoritário, S-LR com limiar fixo e ajustado, e EA-WE), com testes de Wilcoxon pareados e correção de Holm-Bonferroni; e (iv) a análise da dinâmica evolucionária, estabilidade dos pesos e atributos selecionados. A Seção 2 revisa os trabalhos relacionados, a Seção 3 formaliza o problema e os algoritmos, a Seção 4 apresenta a metodologia experimental, a Seção 5 discute os resultados e a Seção 6 traz as conclusões.
+As contribuições do trabalho são: (i) a formalização dos dois estágios como problemas de otimização restrita, detalhando representação, operadores e regularização calibrada; (ii) a reprodução controlada do \textit{baseline} de Laghmati et al. \cite{laghmati2024improved} sem vazamento interno em 30 partições estratificadas 80/20 pareadas; (iii) um estudo de ablação em oito variantes (isolando remoção do PCA, uso de todos os 30 atributos, GA-FS, voto majoritário, S-LR com limiar fixo e ajustado, e EA-WE), com testes de Wilcoxon pareados e correção de Holm-Bonferroni; e (iv) a análise da dinâmica evolucionária, fronteira de Pareto entre cardinalidade e desempenho (sensibilidade a $\lambda_{\text{reg}}$ e comparação dos \textit{wrappers} LDA e Regressão Logística), ablação interna do EA-WE e custo computacional. A Seção 2 revisa os trabalhos relacionados, a Seção 3 formaliza o problema e os algoritmos, a Seção 4 apresenta a metodologia experimental, a Seção 5 discute os resultados e a Seção 6 traz as conclusões.
 
 \clearpage
 
@@ -362,6 +362,35 @@ Para evitar viés de seleção de melhor execução no conjunto de teste, as Fig
     \caption{Erros médios de diagnóstico e curvas ROC agregadas nas 30 partições estratificadas da WBCD.}
 \end{figure}
 
+\subsection{Sensibilidade do GA-FS, Ablação Interna do EA-WE e Custo Computacional}
+
+Para investigar o compromisso entre parcimônia e teto de desempenho identificado na Tabela~\ref{tab:comparacao_resultados} (GA-FS com $\sim 10$ atributos vs.\ vetor completo de 30 atributos), conduziu-se um estudo de sensibilidade pareado sobre as 15 primeiras partições estratificadas variando $\lambda_{\text{reg}} \in \{0{,}000;\,\allowbreak 0{,}005;\,\allowbreak 0{,}015;\,\allowbreak 0{,}030;\,\allowbreak 0{,}050\}$ e comparando dois \textit{wrappers} determinísticos no Estágio 1: \textbf{LDA} (fronteira linear sob covariância compartilhada) e \textbf{Regressão Logística} com regularização $L_2$ (\textbf{LogReg}). A Figura~\ref{fig:pareto} e a Tabela~\ref{tab:sensibilidade_gafs} sintetizam a fronteira resultante.
+
+\IfFileExists{resultados_artigo/tabela_sensibilidade_gafs.tex}{%
+  \input{resultados_artigo/tabela_sensibilidade_gafs.tex}%
+}{%
+  \input{../resultados_artigo/tabela_sensibilidade_gafs.tex}%
+}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{fig_pareto_gafs_lambda.pdf}
+    \caption{Fronteira de compromisso entre cardinalidade do subconjunto de atributos, MCC (esquerda) e \textit{Recall} (direita) para o GA-FS com \textit{wrappers} LDA e Regressão Logística ($n = 15$ splits pareados; barras indicam erro-padrão da média).}
+    \label{fig:pareto}
+\end{figure}
+
+Os resultados mostram que o \textit{wrapper} \textbf{LogReg} domina o \textbf{LDA} na maior parte da fronteira de Pareto. Com $\lambda_{\text{reg}} = 0{,}015$, o GA-FS (LogReg) atinge $\text{MCC} = 0{,}9477 \pm 0{,}0366$ e acurácia de $97{,}54\%$ usando apenas $11{,}07 \pm 2{,}63$ atributos (redução de $63{,}1\%$); com $\lambda_{\text{reg}} = 0{,}000$, alcança $\text{Recall} = 96{,}83\% \pm 2{,}65\%$ (praticamente empatado com os $97{,}14\%$ do vetor completo de 30 atributos), acurácia de $97{,}78\%$ e $\text{MCC} = 0{,}9526$, ainda descartando $42{,}4\%$ dos atributos ($17{,}27 \pm 2{,}02$ variáveis). Isso confirma que parte da diferença observada frente aos 30 atributos decorre da suposição restritiva de covariância compartilhada do LDA e da severidade da penalidade $\lambda_{\text{reg}}$.
+
+Por fim, a Tabela~\ref{tab:ablacao_eawe} quantifica o efeito isolado da reformulação do Estágio 2 --- comparando nos mesmos 15 splits a formulação inicial (\textbf{EA-WE v1}: genótipo não normalizado, passo único isotrópico $\sigma$, torneio + elitismo e \textit{fitness} discreta sem regularização) frente à versão final (\textbf{EA-WE v2}: projeção canônica no simplex, $n$ passos auto-adaptativos, seleção $(\mu, \lambda)$ pura com \textit{Hall-of-Fame}, regularização Brier/$L_2$ e avaliação vetorizada) --- bem como o perfil de custo computacional por partição.
+
+\IfFileExists{resultados_artigo/tabela_ablacao_eawe_tempo.tex}{%
+  \input{resultados_artigo/tabela_ablacao_eawe_tempo.tex}%
+}{%
+  \input{../resultados_artigo/tabela_ablacao_eawe_tempo.tex}%
+}
+
+Enquanto a qualidade preditiva permanece estatisticamente equivalente ($\text{Recall} = 95{,}56\%$ vs.\ $95{,}40\%$), o \textbf{EA-WE v2} reduziu o desvio-padrão médio dos sete pesos quase pela metade ($0{,}1081 \to 0{,}0570$, queda de $47{,}3\%$) e reduziu o tempo do Estágio 2 de $28{,}91\,$s para apenas $0{,}32\,$s (\textbf{aceleração de $89{,}1\times$}). Somadas todas as etapas, o pipeline completo GA-FS (LDA) + OOF + EA-WE v2 executa em $\approx 22{,}2\,$s por partição (contra $9{,}3\,$s do \textit{Baseline} S-LR), tornando o custo computacional prático para uso clínico e experimentação em larga escala.
+
 \clearpage
 
 % =============================================================================
@@ -371,13 +400,15 @@ Para evitar viés de seleção de melhor execução no conjunto de teste, as Fig
 
 Este trabalho reformulou o sistema CAD de Laghmati et al. \cite{laghmati2024improved} com dois algoritmos evolucionários acoplados: um Algoritmo Genético binário (\textbf{GA-FS}) e uma Estratégia Evolutiva real no simplex com auto-adaptação de $n$ passos e regularização calibrada (\textbf{EA-WE}).
 
-Em 30 partições estratificadas 80/20 pareadas sem vazamento interno, o \textbf{GA-FS + EA-WE} obteve ganho estatisticamente significativo sobre o \textit{baseline} reproduzido em todas as sete métricas mesmo após correção de Holm-Bonferroni ($p_{\text{Holm}} \le 0{,}0055$), elevando o \textit{Recall} de $89{,}92\%$ para $95{,}48\%$, a acurácia de $94{,}42\%$ para $97{,}22\%$ e o MCC de $0{,}8801$ para $0{,}9409$, com redução de mais de 55\% nos falsos negativos médios e uso de apenas $10{,}23 \pm 1{,}65$ atributos clínicos originais. O estudo de ablação demonstrou ainda que: (i) o GA-FS agrega ganho significativo acima da simples remoção do PCA; (ii) o EA-WE atinge desempenho estatisticamente equivalente ao S-LR oferecendo pesos estáveis e interpretáveis no simplex; e (iii) manter todos os 30 atributos ainda produz o teto de desempenho na WBCD, explicitando o compromisso entre parcimônia e acurácia.
+Em 30 partições estratificadas 80/20 pareadas sem vazamento interno, o \textbf{GA-FS + EA-WE} obteve ganho estatisticamente significativo sobre o \textit{baseline} reproduzido em todas as sete métricas mesmo após correção de Holm-Bonferroni ($p_{\text{Holm}} \le 0{,}0055$), elevando o \textit{Recall} de $89{,}92\%$ para $95{,}48\%$, a acurácia de $94{,}42\%$ para $97{,}22\%$ e o MCC de $0{,}8801$ para $0{,}9409$, com redução de mais de 55\% nos falsos negativos médios e uso de apenas $10{,}23 \pm 1{,}65$ atributos clínicos originais. O estudo de ablação demonstrou ainda que: (i) o GA-FS agrega ganho significativo acima da simples remoção do PCA; (ii) o EA-WE no simplex iguala estatisticamente o S-LR oferecendo pesos $47{,}3\%$ mais estáveis e $89{,}1\times$ mais rápidos que a formulação isotrópica inicial; e (iii) a análise da fronteira de Pareto revelou que substituir o \textit{wrapper} LDA por Regressão Logística no GA-FS aproxima o desempenho do vetor completo de 30 atributos ($\text{Recall} = 96{,}83\%$, $\text{MCC} = 0{,}9526$) eliminando ainda mais de 42\% das variáveis.
 
-Como limitações, os experimentos concentram-se na base WBCD ($569$ amostras), com hiperparâmetros fixos nos classificadores base e \textit{wrapper} linear (LDA) no Estágio 1. Como trabalhos futuros, pretende-se avaliar \textit{wrappers} não lineares ou multiobjetivo (como NSGA-II para a fronteira de Pareto entre \textit{Recall}, precisão e cardinalidade), validar o fluxo em bases médicas externas de maior porte e otimizar conjuntamente os hiperparâmetros dos classificadores base.
+Como limitações, os experimentos concentram-se na base WBCD ($569$ amostras) com hiperparâmetros fixos nos classificadores base. Como trabalhos futuros, pretende-se empregar otimização multiobjetivo explícita (como NSGA-II para evoluir simultaneamente toda a fronteira de Pareto entre \textit{Recall}, precisão e cardinalidade), validar o fluxo em bases médicas externas de maior porte e otimizar conjuntamente os hiperparâmetros dos classificadores base.
 
 \begingroup
 \footnotesize
-\setlength{\itemsep}{1pt}
+\setstretch{1.0}
+\setlength{\itemsep}{0pt}
+\setlength{\parskip}{0pt}
 \bibliographystyle{ieeetr}
 \bibliography{referencias}
 \endgroup
