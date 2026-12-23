@@ -142,7 +142,7 @@ A restrição de igualdade $\sum_{k=1}^7 w_k = 1$ impõe um mapeamento um-para-u
 
 \subsection{Estágio 1: Algoritmo Genético Binário para Seleção de Atributos (GA-FS)}
 
-O GA-FS substitui o filtro de correlação ($|r| > 0{,}70$) e o PCA de Laghmati et al. \cite{laghmati2024improved}. O genótipo é uma \textit{string} binária $\mathbf{b} = \langle b_1, \dots, b_{30} \rangle$ de comprimento $L = 30$, onde $b_j = 1$ inclui o atributo clínico $f_j$. A aptidão é medida por validação cruzada estratificada de 5 \textit{folds} estritamente sobre o treino — com padronização $z$-score ajustada dentro de cada \textit{fold} — usando Análise Discriminante Linear (LDA) como \textit{wrapper}:
+O GA-FS substitui o filtro de correlação ($|r| > 0{,}70$) e o PCA de Laghmati et al. \cite{laghmati2024improved}. O genótipo é uma \textit{string} binária $\mathbf{b} = \langle b_1, \dots, b_{30} \rangle$ de comprimento $L = 30$, onde $b_j = 1$ inclui o atributo clínico $f_j$. A aptidão é medida por validação cruzada estratificada de 5 \textit{folds} estritamente sobre o treino --- com padronização $z$-score ajustada dentro de cada \textit{fold} --- usando Análise Discriminante Linear (LDA) como \textit{wrapper}:
 \begin{equation}
     F_{\text{GA}}(\mathbf{b}) = 0{,}50 \cdot \text{Recall}_{\text{CV}}(\mathbf{b}) + 0{,}50 \cdot \text{F1}_{\text{CV}}(\mathbf{b}) - \lambda_{\text{reg}} \cdot \frac{\|\mathbf{b}\|_1}{d},
     \label{eq:fitness_gafs}
@@ -342,7 +342,7 @@ A Tabela~\ref{tab:pesos_ensemble} e a Figura~\ref{fig:pesos} mostram a distribui
 
 \subsection{Matrizes de Confusão Médias e Curvas ROC}
 
-Para evitar viés de seleção de melhor execução no conjunto de teste, as Figuras~\ref{fig:cm} e~\ref{fig:roc} apresentam estatísticas agregadas das 30 partições pareadas. Na média, o \textbf{Baseline S-LR} cometeu $4{,}23 \pm 1{,}83$ falsos negativos e $2{,}13 \pm 1{,}41$ falsos positivos por partição de teste ($114$ pacientes), enquanto o \textbf{GA-FS + EA-WE} reduziu os erros para $1{,}90 \pm 1{,}58$ falsos negativos e $1{,}27 \pm 1{,}31$ falsos positivos — corte superior a 55\% nos casos malignos perdidos. Nas curvas ROC médias (com detalhe para $\text{FPR} \le 0{,}15$), tanto \textbf{GA-FS + EA-WE} ($\text{AUC} = 0{,}9934 \pm 0{,}0073$) quanto \textbf{GA-FS + S-LR} ($\text{AUC} = 0{,}9936 \pm 0{,}0072$) separam-se claramente do \textbf{Baseline S-LR} ($0{,}9828 \pm 0{,}0109$) e de \textbf{Corr$>0{,}7$ sem PCA} ($0{,}9868 \pm 0{,}0079$).
+Para evitar viés de seleção de melhor execução no conjunto de teste, as Figuras~\ref{fig:cm} e~\ref{fig:roc} apresentam estatísticas agregadas das 30 partições pareadas. Na média, o \textbf{Baseline S-LR} cometeu $4{,}23 \pm 1{,}83$ falsos negativos e $2{,}13 \pm 1{,}41$ falsos positivos por partição de teste ($114$ pacientes), enquanto o \textbf{GA-FS + EA-WE} reduziu os erros para $1{,}90 \pm 1{,}58$ falsos negativos e $1{,}27 \pm 1{,}31$ falsos positivos --- corte superior a 55\% nos casos malignos perdidos. Nas curvas ROC médias (com detalhe para $\text{FPR} \le 0{,}15$), tanto \textbf{GA-FS + EA-WE} ($\text{AUC} = 0{,}9934 \pm 0{,}0073$) quanto \textbf{GA-FS + S-LR} ($\text{AUC} = 0{,}9936 \pm 0{,}0072$) separam-se claramente do \textbf{Baseline S-LR} ($0{,}9828 \pm 0{,}0109$) e de \textbf{Corr$>0{,}7$ sem PCA} ($0{,}9868 \pm 0{,}0079$).
 
 \begin{figure}[H]
     \centering
